@@ -120,7 +120,7 @@ impl TestResult {
     }
 
     pub fn add_failure(&mut self, version: semver::Version) {
-        self.successful_checks.push(version);
+        self.failed_checks.push(version);
     }
 
     pub fn set_msrv(&mut self, version: Option<MSRV>) {
