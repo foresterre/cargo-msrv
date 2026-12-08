@@ -736,6 +736,7 @@ dependencies = [
  "cargo-msrv-context",
  "cargo-msrv-reporter",
  "cargo-msrv-table",
+ "cargo-msrv-types",
  "indicatif",
  "msrv",
  "owo-colors",

@@ -72,3 +72,37 @@ fn validate_minor_bound(option: &'static str, version: &Version) -> TResult<()> 
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::cli::CargoCli;
+
+    fn context(args: &[&str]) -> TResult<FindContext> {
+        let cli = CargoCli::parse_args(
+            ["cargo", "msrv", "find"]
+                .into_iter()
+                .chain(args.iter().copied()),
+        );
+        FindContext::try_from(cli.to_cargo_msrv_cli().to_opts())
+    }
+
+    #[yare::parameterized(
+        base = { &["--use-minor-channels", "--min", "1.90", "--max", "1.91"], FindCandidateMode::MinorChannel, "1.90", "1.91" },
+        edition = { &["--use-minor-channels", "--minimum", "2021", "--maximum", "1.91"], FindCandidateMode::MinorChannel, "1.56.0", "1.91" },
+        exact = { &["--min", "1.91.0", "--max", "1.91.1"], FindCandidateMode::LatestPatchPerMinor, "1.91.0", "1.91.1" },
+        all_patches = { &["--include-all-patch-releases", "--min", "1.91.0", "--max", "1.91.1"], FindCandidateMode::AllPatches, "1.91.0", "1.91.1" },
+    )]
+    fn resolves_mode_and_bounds(args: &[&str], mode: FindCandidateMode, min: &str, max: &str) {
+        let ctx = context(args).unwrap();
+        assert_eq!(ctx.candidate_mode, mode);
+        assert_eq!(
+            ctx.rust_releases.minimum_rust_version.unwrap().to_string(),
+            min
+        );
+        assert_eq!(
+            ctx.rust_releases.maximum_rust_version.unwrap().to_string(),
+            max
+        );
+    }
+}

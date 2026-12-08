@@ -30,14 +30,16 @@ mod tests {
     use storyteller::EventReporter;
     use version_number::Version;
 
-    #[test]
-    fn reported_event() {
+    #[yare::parameterized(
+        exact = { Version::new_full_version(1, 2, 3), "1.2.3" },
+        minor = { Version::new_base_version(1, 2), "1.2" },
+    )]
+    fn reported_event(version: Version, expected: &str) {
         let reporter = TestReporterWrapper::default();
-        let event = SetupToolchain::new(Toolchain::new(
-            Version::new_full_version(1, 2, 3),
-            "test_target",
-            &[],
-        ));
+        let event = SetupToolchain::new(Toolchain::new(version, "test_target", &[]));
+
+        let json = serde_json::to_value(&event).unwrap();
+        assert_eq!(json["toolchain"]["version"], expected);
 
         reporter.get().report_event(event.clone()).unwrap();
 

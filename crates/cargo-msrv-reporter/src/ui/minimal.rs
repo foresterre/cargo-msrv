@@ -135,9 +135,12 @@ mod tests {
     use storyteller::EventHandler;
     use version_number::Version;
 
-    #[test]
-    fn find_with_result() {
-        let msrv = MSRV::new(Version::new_full_version(1, 10, 100));
+    #[yare::parameterized(
+        exact = { Version::new_full_version(1, 10, 100), "1.10.100\n" },
+        minor = { Version::new_base_version(1, 10), "1.10\n" },
+    )]
+    fn find_with_result(version: Version, expected_stdout: &str) {
+        let msrv = MSRV::new(version);
         let min_available = Version::new_full_version(1, 0, 0);
         let max_available = Version::new_full_version(2, 0, 0);
 
@@ -156,7 +159,7 @@ mod tests {
 
         let s = handler.inner_success_writer().clone();
         let s = String::from_utf8_lossy(&s);
-        assert_eq!(s.as_ref(), "1.10.100\n");
+        assert_eq!(s.as_ref(), expected_stdout);
 
         let f = handler.inner_failure_writer().clone();
         let f = String::from_utf8_lossy(&f);

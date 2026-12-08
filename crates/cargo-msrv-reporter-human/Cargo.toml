@@ -23,3 +23,6 @@ storyteller = { workspace = true }
 terminal_size = "0.4.3"
 tracing = { workspace = true }
 version-number = { workspace = true }
+
+[dev-dependencies]
+cargo-msrv-types = { workspace = true }

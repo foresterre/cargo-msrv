@@ -463,6 +463,28 @@ mod tests {
                 });
             }
 
+            #[test]
+            fn has_use_minor_channels() {
+                let cargo = CargoCli::parse_args(["cargo", "msrv", "find", "--use-minor-channels"]);
+                let cargo_msrv = cargo.to_cargo_msrv_cli();
+                let opts = cargo_msrv.to_opts();
+
+                assert_find_opts(opts, |find_opts| {
+                    assert!(find_opts.use_minor_channels);
+                });
+            }
+
+            #[test]
+            fn has_not_use_minor_channels() {
+                let cargo = CargoCli::parse_args(["cargo", "msrv", "find"]);
+                let cargo_msrv = cargo.to_cargo_msrv_cli();
+                let opts = cargo_msrv.to_opts();
+
+                assert_find_opts(opts, |find_opts| {
+                    assert!(!find_opts.use_minor_channels);
+                });
+            }
+
             // todo: rust-releases opts
 
             // todo: toolchain opts

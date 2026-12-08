@@ -147,6 +147,99 @@ fn bisect_none_compatible() {
     phenomenon::contains_at_least_ordered(events, expected).assert_this();
 }
 
+const CHANNEL: Version = Version::new_base_version(1, 91);
+const PATCH_0: Version = Version::new_full_version(1, 91, 0);
+const PATCH_1: Version = Version::new_full_version(1, 91, 1);
+
+#[yare::parameterized(
+    linear_channels = { SearchMethod::Linear, FindCandidateMode::MinorChannel, &[CHANNEL] },
+    bisect_channels = { SearchMethod::Bisect, FindCandidateMode::MinorChannel, &[CHANNEL] },
+    linear_latest = { SearchMethod::Linear, FindCandidateMode::LatestPatchPerMinor, &[PATCH_1] },
+    bisect_latest = { SearchMethod::Bisect, FindCandidateMode::LatestPatchPerMinor, &[PATCH_1] },
+    linear_all = { SearchMethod::Linear, FindCandidateMode::AllPatches, &[PATCH_1, PATCH_0] },
+)]
+fn searches_candidates_within_inclusive_minor_bounds(
+    method: SearchMethod,
+    mode: FindCandidateMode,
+    expected: &[Version],
+) {
+    let index = [(92, 0), (91, 1), (91, 0), (90, 0)]
+        .into_iter()
+        .map(|(m, p)| RustRelease::new(Stable::new(1, m, p), None, []))
+        .collect();
+    let mut ctx = create_test_context();
+    ctx.candidate_mode = mode;
+    ctx.search_method = method;
+    ctx.rust_releases.minimum_rust_version = Some(CHANNEL);
+    ctx.rust_releases.maximum_rust_version = Some(CHANNEL);
+    let runner = TestRunner::with_ok("x", expected);
+    let reporter = TestReporterWrapper::default();
+
+    let found = Find::new(&index, |_| &runner)
+        .run(&ctx, reporter.get())
+        .unwrap();
+    assert_eq!(found.version(), expected.last().unwrap());
+    assert_eq!(runner.attempts(), expected);
+    let event = FindResult::new_msrv(found, "x", CHANNEL, CHANNEL, method);
+    assert!(reporter.wait_for_events().contains(&event.into()));
+}
+
+#[test]
+fn minor_channels_report_implicit_bounds_even_without_a_match() {
+    let index = [(91, 1), (90, 2), (90, 0)]
+        .into_iter()
+        .map(|(m, p)| RustRelease::new(Stable::new(1, m, p), None, []))
+        .collect();
+    let mut ctx = create_test_context();
+    ctx.candidate_mode = FindCandidateMode::MinorChannel;
+    let runner = TestRunner::with_ok("x", &[]);
+    let reporter = TestReporterWrapper::default();
+
+    let err = Find::new(&index, |_| &runner)
+        .run(&ctx, reporter.get())
+        .unwrap_err();
+    assert!(matches!(
+        err,
+        CargoMSRVError::UnableToFindAnyGoodVersion { .. }
+    ));
+    let min = Version::new_base_version(1, 90);
+    let max = Version::new_base_version(1, 91);
+    assert_eq!(runner.attempts(), [min.clone(), max.clone()]);
+    let event = FindResult::none("x", min, max, ctx.search_method);
+    assert!(reporter.wait_for_events().contains(&event.into()));
+}
+
+#[test]
+fn minor_channels_respect_and_report_an_edition_bound() {
+    use cargo_msrv_context::types::Edition;
+
+    let index = [55, 57, 58]
+        .into_iter()
+        .map(|minor| RustRelease::new(Stable::new(1, minor, 1), None, []))
+        .collect();
+    let mut ctx = create_test_context();
+    ctx.candidate_mode = FindCandidateMode::MinorChannel;
+    ctx.search_method = SearchMethod::Linear;
+    ctx.rust_releases.minimum_rust_version = Some(Edition::Edition2021.as_version());
+    let versions = [58, 57].map(|m| Version::new_base_version(1, m));
+    let runner = TestRunner::with_ok("x", &versions);
+    let reporter = TestReporterWrapper::default();
+
+    let found = Find::new(&index, |_| &runner)
+        .run(&ctx, reporter.get())
+        .unwrap();
+    assert_eq!(found.version(), &versions[1]);
+    assert_eq!(runner.attempts(), versions);
+    let event = FindResult::new_msrv(
+        found,
+        "x",
+        Version::new_base_version(1, 56),
+        versions[0].clone(),
+        ctx.search_method,
+    );
+    assert!(reporter.wait_for_events().contains(&event.into()));
+}
+
 // These test cases cover the case that the minimum is set to be a strictly more recent
 // Rust release compared to the maximum set.
 // https://github.com/foresterre/cargo-msrv/issues/369
@@ -258,8 +351,8 @@ mod unavailable_toolchains {
     const HOST: &str = "x86_64-unknown-linux-gnu";
     const OTHER: &str = "aarch64-apple-darwin";
 
-    fn release(minor: u64, host: &str) -> RustRelease<Stable> {
-        let version = Stable::new(1, minor, 0);
+    fn release(minor: u64, patch: u64, host: &str) -> RustRelease<Stable> {
+        let version = Stable::new(1, minor, patch);
         let target = Target::try_from_target_triple(host).unwrap();
 
         RustRelease::new(
@@ -290,7 +383,7 @@ mod unavailable_toolchains {
 
     #[test]
     fn releases_without_the_requested_toolchain_are_not_searched() {
-        let index = ReleaseIndex::from_iter(vec![release(58, HOST), release(57, OTHER)]);
+        let index = ReleaseIndex::from_iter(vec![release(58, 0, HOST), release(57, 0, OTHER)]);
 
         let reporter = TestReporterWrapper::default();
         let runner = TestRunner::with_ok(HOST, &[Version::new_full_version(1, 58, 0)]);
@@ -302,8 +395,39 @@ mod unavailable_toolchains {
     }
 
     #[test]
+    fn minor_channel_availability_uses_the_latest_indexed_patch() {
+        let index = ReleaseIndex::from_iter([
+            release(58, 1, HOST),
+            release(57, 1, OTHER),
+            release(57, 0, HOST),
+        ]);
+        let mut ctx = create_context();
+        ctx.candidate_mode = FindCandidateMode::MinorChannel;
+        ctx.search_method = SearchMethod::Linear;
+        let min = Version::new_base_version(1, 57);
+        let max = Version::new_base_version(1, 58);
+        ctx.rust_releases.minimum_rust_version = Some(min.clone());
+        let runner = TestRunner::with_ok(HOST, [&max, &min]);
+        let reporter = TestReporterWrapper::default();
+
+        let cmd = Find::new(&index, |_| &runner);
+        let found = cmd.run(&ctx, reporter.get()).unwrap();
+        assert_eq!(found.version(), &max);
+        assert_eq!(runner.attempts(), [max]);
+
+        ctx.rust_releases.maximum_rust_version = Some(min);
+        let err = cmd.run(&ctx, reporter.get()).unwrap_err();
+        assert!(matches!(err, CargoMSRVError::NoToolchainsToTry(ref inner) if inner.has_clues()));
+        assert!(
+            err.to_string()
+                .contains("Rust 1.57.1 (no toolchain for host")
+        );
+        assert_eq!(runner.attempts().len(), 1);
+    }
+
+    #[test]
     fn an_empty_search_space_reports_the_excluded_releases() {
-        let index = ReleaseIndex::from_iter(vec![release(58, OTHER), release(57, OTHER)]);
+        let index = ReleaseIndex::from_iter(vec![release(58, 0, OTHER), release(57, 0, OTHER)]);
 
         let reporter = TestReporterWrapper::default();
         let runner = TestRunner::with_ok(HOST, &[]);
@@ -461,6 +585,41 @@ mod workspace {
             .assert("[package]\nname = \"b\"\nrust-version = \"1.58\"\n");
         tmp.child("rust-toolchain")
             .assert("[toolchain]\nchannel = \"1.58.0\"\n");
+    }
+
+    #[test]
+    fn writes_each_packages_minor_and_the_highest_workspace_channel() {
+        let tmp = assert_fs::TempDir::new().unwrap();
+        let mut ctx = workspace(&tmp);
+        ctx.candidate_mode = FindCandidateMode::MinorChannel;
+        ctx.write_msrv = true;
+        ctx.write_toolchain_file = true;
+        ctx.search_method = SearchMethod::Linear;
+        let index = index();
+        let versions = [58, 57, 56].map(|m| Version::new_base_version(1, m));
+        let a = TestRunner::with_ok("x", &versions);
+        let b = TestRunner::with_ok("x", &versions[..1]);
+        let reporter = TestReporterWrapper::default();
+
+        let found = Find::new(&index, |target: CheckTarget| {
+            match target.run_command.components().join(" ").as_str() {
+                "cargo check --package a --target x" => &a,
+                "cargo check --package b --target x" => &b,
+                other => panic!("unexpected workspace check: {other}"),
+            }
+        })
+        .run(&ctx, reporter.get())
+        .unwrap();
+
+        assert_eq!(found.version(), &versions[0]);
+        assert_eq!(a.attempts(), versions);
+        assert_eq!(b.attempts(), versions[..2]);
+        tmp.child("a/Cargo.toml")
+            .assert("[package]\nname = \"a\"\nrust-version = \"1.56\"\n");
+        tmp.child("b/Cargo.toml")
+            .assert("[package]\nname = \"b\"\nrust-version = \"1.58\"\n");
+        tmp.child("rust-toolchain")
+            .assert("[toolchain]\nchannel = \"1.58\"\n");
     }
 
     #[test]

@@ -5,9 +5,12 @@ use msrv::MSRV;
 use storyteller::EventHandler;
 use version_number::Version;
 
-#[test]
-fn compatible_handler() {
-    let version = MSRV::new(Version::new_full_version(1, 2, 3));
+#[yare::parameterized(
+    exact = { Version::new_full_version(1, 2, 3), "1.2.3" },
+    minor = { Version::new_base_version(1, 2), "1.2" },
+)]
+fn compatible_handler(version: Version, expected_version: &str) {
+    let version = MSRV::new(version);
 
     let event = FindResult::new_msrv(
         version,
@@ -29,7 +32,7 @@ fn compatible_handler() {
         "subcommand_id": "find",
         "result": {
             "success" : true,
-            "version" : "1.2.3",
+            "version" : expected_version,
         },
     });
 
