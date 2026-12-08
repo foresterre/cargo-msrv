@@ -530,6 +530,7 @@ mod workspace {
 fn create_test_context() -> FindContext {
     FindContext {
         search_method: SearchMethod::Bisect,
+        candidate_mode: FindCandidateMode::default(),
         write_toolchain_file: false,
         ignore_lockfile: false,
         skip_unavailable_toolchains: true,

@@ -26,7 +26,7 @@ pub mod set;
 pub mod show;
 pub mod verify;
 
-pub use find::FindContext;
+pub use find::{FindCandidateMode, FindContext};
 pub use list::ListContext;
 pub use set::SetContext;
 pub use show::ShowContext;
@@ -96,9 +96,6 @@ pub struct RustReleasesContext {
 
     /// The maximum Rust version to consider (inclusive).
     pub maximum_rust_version: Option<Version>,
-
-    /// Whether to consider patch releases as separate versions.
-    pub consider_patch_releases: bool,
 
     /// The release source to use.
     pub release_source: ReleaseSource,

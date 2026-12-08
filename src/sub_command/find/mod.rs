@@ -1,6 +1,6 @@
 use crate::SubCommand;
 use crate::compatibility::{CheckTarget, IsCompatible};
-use crate::context::{FindContext, SearchMethod};
+use crate::context::{FindCandidateMode, FindContext, SearchMethod};
 use crate::error::{CargoMSRVError, NoToolchainsToTryError, TResult};
 use crate::msrv::MinimumSupportedRustVersion;
 use crate::reporter::Reporter;
@@ -154,7 +154,7 @@ fn search(
         .resolve_minimum_version(package.or_else(|| ctx.environment.oldest_edition_package()));
 
     let releases_filter = ReleasesFilter::new(
-        ctx.rust_releases.consider_patch_releases,
+        ctx.candidate_mode == FindCandidateMode::AllPatches,
         min.as_ref(),
         ctx.rust_releases.maximum_rust_version.as_ref(),
     );
@@ -193,7 +193,11 @@ fn run_with_search_method(
         .iter()
         .map(|release| {
             let v = release.version().version;
-            Version::new_full_version(v.major(), v.minor(), v.patch())
+            if ctx.candidate_mode == FindCandidateMode::MinorChannel {
+                Version::new_base_version(v.major(), v.minor())
+            } else {
+                Version::new_full_version(v.major(), v.minor(), v.patch())
+            }
         })
         .collect();
 
@@ -240,11 +244,22 @@ fn run_searcher(
     Ok(minimum_capable)
 }
 
+fn reported_minimum(ctx: &FindContext) -> Option<Version> {
+    ctx.rust_releases.minimum_rust_version.as_ref().map(|min| {
+        // An edition alias resolves to a full version even when searching minor channels.
+        if ctx.candidate_mode == FindCandidateMode::MinorChannel {
+            Version::new_base_version(min.major(), min.minor())
+        } else {
+            min.clone()
+        }
+    })
+}
+
 fn no_toolchains_to_try(
     ctx: &FindContext,
     excluded_releases: &[ExcludedRelease],
 ) -> NoToolchainsToTryError {
-    let user_min = ctx.rust_releases.minimum_rust_version.clone();
+    let user_min = reported_minimum(ctx);
     let user_max = ctx.rust_releases.maximum_rust_version.clone();
 
     let error = NoToolchainsToTryError::with_details(user_min, user_max);
@@ -273,12 +288,7 @@ fn report_outcome(
         .ok_or(CargoMSRVError::RustReleasesEmptyReleaseSet)?;
     let package = package.map(SelectedPackage::from);
 
-    let minimum_considered = ctx
-        .rust_releases
-        .minimum_rust_version
-        .as_ref()
-        .unwrap_or(min)
-        .clone();
+    let minimum_considered = reported_minimum(ctx).unwrap_or_else(|| min.clone());
 
     let maximum_considered = ctx
         .rust_releases

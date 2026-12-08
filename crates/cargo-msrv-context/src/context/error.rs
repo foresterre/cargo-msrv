@@ -49,6 +49,14 @@ pub enum Error {
     )]
     MixedMSRVs,
 
+    #[error(
+        "'{option} {version}' specifies a patch release. Use a two-component bound or remove --use-minor-channels."
+    )]
+    PatchBoundWithMinorChannels {
+        option: &'static str,
+        version: version_number::Version,
+    },
+
     #[error(transparent)]
     ParseEdition(#[from] ParseEditionError),
 

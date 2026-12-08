@@ -157,6 +157,14 @@ pub struct FindOpts {
     #[arg(long, conflicts_with = "bisect")]
     pub linear: bool,
 
+    /// Use major.minor Rust toolchain channels instead of exact patch releases.
+    ///
+    /// Toolchain installation and updates are handled by rustup.
+    /// cargo-msrv does not determine which specific patch release a minor
+    /// channel points to.
+    #[arg(long, conflicts_with = "include_all_patch_releases")]
+    pub use_minor_channels: bool,
+
     /// Pin the MSRV by writing the version to a rust-toolchain file
     ///
     /// The [toolchain](https://rust-lang.github.io/rustup/overrides.html#the-toolchain-file) file will pin the Rust version for this crate.

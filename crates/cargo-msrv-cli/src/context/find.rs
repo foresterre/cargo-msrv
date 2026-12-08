@@ -1,8 +1,10 @@
+use crate::cli::rust_releases_opts::EditionOrVersion;
 use crate::cli::{CargoMsrvOpts, SubCommand};
 use crate::context::make_environment_ctx;
 use cargo_msrv_context::context::error::{Error, TResult};
-use cargo_msrv_context::{FindContext, SearchMethod};
+use cargo_msrv_context::{FindCandidateMode, FindContext, SearchMethod};
 use std::convert::{TryFrom, TryInto};
+use version_number::Version;
 
 impl TryFrom<CargoMsrvOpts> for FindContext {
     type Error = Error;
@@ -18,6 +20,26 @@ impl TryFrom<CargoMsrvOpts> for FindContext {
             _ => unreachable!("This should never happen. The subcommand is not `find`!"),
         };
 
+        let candidate_mode = match (
+            find_opts.use_minor_channels,
+            find_opts.rust_releases_opts.include_all_patch_releases,
+        ) {
+            (false, false) => FindCandidateMode::default(),
+            (false, true) => FindCandidateMode::AllPatches,
+            (true, false) => FindCandidateMode::MinorChannel,
+            (true, true) => {
+                unreachable!("clap rejects --use-minor-channels with --include-all-patch-releases")
+            }
+        };
+        if candidate_mode == FindCandidateMode::MinorChannel {
+            if let Some(EditionOrVersion::Version(min)) = &find_opts.rust_releases_opts.min {
+                validate_minor_bound("--min", min)?;
+            }
+            if let Some(max) = &find_opts.rust_releases_opts.max {
+                validate_minor_bound("--max", max)?;
+            }
+        }
+
         let toolchain = find_opts.toolchain_opts.try_into()?;
         let environment = make_environment_ctx(&shared_opts, &find_opts.workspace)?;
 
@@ -27,6 +49,7 @@ impl TryFrom<CargoMsrvOpts> for FindContext {
             } else {
                 SearchMethod::Bisect
             },
+            candidate_mode,
             write_toolchain_file: find_opts.write_toolchain_file,
             ignore_lockfile: find_opts.ignore_lockfile,
             skip_unavailable_toolchains: find_opts.skip_unavailable_toolchains,
@@ -38,4 +61,14 @@ impl TryFrom<CargoMsrvOpts> for FindContext {
             environment,
         })
     }
+}
+
+fn validate_minor_bound(option: &'static str, version: &Version) -> TResult<()> {
+    if version.patch().is_some() {
+        return Err(Error::PatchBoundWithMinorChannels {
+            option,
+            version: version.clone(),
+        });
+    }
+    Ok(())
 }
