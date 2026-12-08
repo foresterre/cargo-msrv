@@ -7,7 +7,6 @@ use crate::search_method::FindMinimalSupportedRustVersion;
 use cargo_msrv_context::{SearchMethod, ToolchainContext};
 use cargo_msrv_reporter::Reporter;
 use cargo_msrv_reporter::event::{FindMsrv, Progress};
-use cargo_msrv_rust_releases::{RustRelease, Stable};
 use cargo_msrv_types::Toolchain;
 use version_number::Version;
 
@@ -24,28 +23,23 @@ impl<'runner, 'ctx, R: IsCompatible> Linear<'runner, 'ctx, R> {
         }
     }
 
-    fn toolchain_for(&self, release: &RustRelease<Stable>) -> Toolchain {
-        let v = release.version().version;
+    fn toolchain_for(&self, version: &Version) -> Toolchain {
         Toolchain::new(
-            Version::new_full_version(v.major(), v.minor(), v.patch()),
+            version.clone(),
             self.toolchain_ctx.target,
             self.toolchain_ctx.components,
         )
     }
 
-    fn run_check(
-        &self,
-        release: &RustRelease<Stable>,
-        _reporter: &impl Reporter,
-    ) -> TResult<Compatibility> {
-        self.runner.is_compatible(&self.toolchain_for(release))
+    fn run_check(&self, version: &Version, _reporter: &impl Reporter) -> TResult<Compatibility> {
+        self.runner.is_compatible(&self.toolchain_for(version))
     }
 }
 
 impl<R: IsCompatible> FindMinimalSupportedRustVersion for Linear<'_, '_, R> {
     fn find_toolchain(
         &self,
-        search_space: &[RustRelease<Stable>],
+        search_space: &[Version],
         reporter: &impl Reporter,
     ) -> TResult<MinimumSupportedRustVersion> {
         info!(?search_space);
@@ -58,11 +52,11 @@ impl<R: IsCompatible> FindMinimalSupportedRustVersion for Linear<'_, '_, R> {
             let mut last_compatible_index = None;
             let total = search_space.len() as u64;
 
-            for (i, release) in search_space.iter().enumerate() {
+            for (i, version) in search_space.iter().enumerate() {
                 let current = i as u64;
                 reporter.report_event(Progress::new(current, total, current + 1))?;
 
-                let outcome = self.run_check(release, reporter)?;
+                let outcome = self.run_check(version, reporter)?;
 
                 match outcome {
                     Compatibility::Incompatible(_outcome) => {
@@ -86,7 +80,6 @@ mod tests {
     use super::*;
     use crate::compatibility::TestRunner;
     use cargo_msrv_reporter::TestReporterWrapper;
-    use cargo_msrv_rust_releases::ReleaseIndex;
 
     const NEWEST: Version = Version::new_full_version(1, 56, 0);
     const MIDDLE: Version = Version::new_full_version(1, 55, 0);
@@ -112,16 +105,8 @@ mod tests {
             target: "x",
             components: &[],
         };
-        let index = ReleaseIndex::from_iter(search_space.iter().map(|v| {
-            let release = Stable::new(
-                v.major(),
-                v.minor(),
-                v.patch().expect("exact release fixture"),
-            );
-            RustRelease::new(release, None, [])
-        }));
         let actual = Linear::new(&runner, &toolchain)
-            .find_toolchain(&index.releases(), reporter.get())
+            .find_toolchain(search_space, reporter.get())
             .unwrap();
 
         assert_eq!(

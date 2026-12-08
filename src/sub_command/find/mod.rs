@@ -12,7 +12,7 @@ use cargo_msrv_context::context::error::Error as ContextError;
 use cargo_msrv_context::{Package, SelectedPackage};
 use cargo_msrv_rust_releases::releases_filter::ReleasesFilter;
 use cargo_msrv_rust_releases::{
-    AvailabilityFilter, ExcludedRelease, ReleaseIndex, RustRelease, Stable, to_semver,
+    AvailabilityFilter, ExcludedRelease, ReleaseIndex, RustRelease, Stable,
 };
 use cargo_msrv_rust_tools::write_toolchain_file;
 use cargo_msrv_search::Error as SearchError;
@@ -189,11 +189,19 @@ fn run_with_search_method(
     let search_method = ctx.search_method;
     info!(?search_method);
 
+    let versions: Vec<_> = included_releases
+        .iter()
+        .map(|release| {
+            let v = release.version().version;
+            Version::new_full_version(v.major(), v.minor(), v.patch())
+        })
+        .collect();
+
     // Run a linear or binary search depending on the configuration
     match search_method {
         SearchMethod::Linear => run_searcher(
             &Linear::new(runner, &ctx.toolchain),
-            included_releases,
+            &versions,
             excluded_releases,
             ctx,
             package,
@@ -201,7 +209,7 @@ fn run_with_search_method(
         ),
         SearchMethod::Bisect => run_searcher(
             &Bisect::new(runner, &ctx.toolchain),
-            included_releases,
+            &versions,
             excluded_releases,
             ctx,
             package,
@@ -212,14 +220,14 @@ fn run_with_search_method(
 
 fn run_searcher(
     method: &impl FindMinimalSupportedRustVersion,
-    releases: &[RustRelease<Stable>],
+    versions: &[Version],
     excluded_releases: &[ExcludedRelease],
     ctx: &FindContext,
     package: Option<&Package>,
     reporter: &impl Reporter,
 ) -> TResult<MinimumSupportedRustVersion> {
     let minimum_capable = method
-        .find_toolchain(releases, reporter)
+        .find_toolchain(versions, reporter)
         .map_err(|err| match err {
             SearchError::NoToolchainsToTry(inner) if !inner.has_clues() => {
                 CargoMSRVError::NoToolchainsToTry(no_toolchains_to_try(ctx, excluded_releases))
@@ -227,7 +235,7 @@ fn run_searcher(
             err => err.into(),
         })?;
 
-    report_outcome(&minimum_capable, releases, ctx, package, reporter)?;
+    report_outcome(&minimum_capable, versions, ctx, package, reporter)?;
 
     Ok(minimum_capable)
 }
@@ -254,25 +262,30 @@ fn no_toolchains_to_try(
 
 fn report_outcome(
     minimum_capable: &MinimumSupportedRustVersion,
-    releases: &[RustRelease<Stable>],
+    versions: &[Version],
     ctx: &FindContext,
     package: Option<&Package>,
     reporter: &impl Reporter,
 ) -> TResult<()> {
-    let (min, max) = min_max_releases(releases)?;
+    let (max, min) = versions
+        .first()
+        .zip(versions.last())
+        .ok_or(CargoMSRVError::RustReleasesEmptyReleaseSet)?;
     let package = package.map(SelectedPackage::from);
 
     let minimum_considered = ctx
         .rust_releases
         .minimum_rust_version
-        .clone()
-        .unwrap_or(min);
+        .as_ref()
+        .unwrap_or(min)
+        .clone();
 
     let maximum_considered = ctx
         .rust_releases
         .maximum_rust_version
-        .clone()
-        .unwrap_or(max);
+        .as_ref()
+        .unwrap_or(max)
+        .clone();
 
     let target = ctx.toolchain.target;
     let search_method = ctx.search_method;
@@ -306,22 +319,6 @@ fn report_outcome(
     }
 
     Ok(())
-}
-
-fn min_max_releases(rust_releases: &[RustRelease<Stable>]) -> TResult<(Version, Version)> {
-    let min = rust_releases
-        .last()
-        .map(|v| to_semver(v.version()))
-        .ok_or(CargoMSRVError::RustReleasesEmptyReleaseSet)?;
-    let max = rust_releases
-        .first()
-        .map(|v| to_semver(v.version()))
-        .ok_or(CargoMSRVError::RustReleasesEmptyReleaseSet)?;
-
-    Ok((
-        Version::new_full_version(min.major, min.minor, min.patch),
-        Version::new_full_version(max.major, max.minor, max.patch),
-    ))
 }
 
 #[cfg(test)]
