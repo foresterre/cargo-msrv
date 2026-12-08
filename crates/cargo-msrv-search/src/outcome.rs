@@ -29,7 +29,7 @@ impl Compatibility {
         }
     }
 
-    pub fn version(&self) -> &semver::Version {
+    pub fn version(&self) -> &version_number::Version {
         match self {
             Self::Compatible(outcome) => outcome.toolchain_spec.version(),
             Self::Incompatible(outcome) => outcome.toolchain_spec.version(),
@@ -59,28 +59,29 @@ pub struct Incompatible {
 mod tests {
     use crate::outcome::Compatibility;
     use cargo_msrv_types::Toolchain;
+    use version_number::Version;
 
     #[test]
     fn success_outcome() {
-        let version = semver::Version::new(1, 2, 3);
+        let version = Version::new_full_version(1, 2, 3);
         let toolchain = Toolchain::new(version, "x", &[]);
 
         let outcome = Compatibility::new_success(toolchain.clone());
 
         assert!(outcome.is_success());
-        assert_eq!(outcome.version(), &semver::Version::new(1, 2, 3));
+        assert_eq!(outcome.version(), &Version::new_full_version(1, 2, 3));
         assert_eq!(outcome.toolchain_spec(), &toolchain);
     }
 
     #[test]
     fn failure_outcome() {
-        let version = semver::Version::new(1, 2, 3);
+        let version = Version::new_full_version(1, 2, 3);
         let toolchain = Toolchain::new(version, "x", &[]);
 
         let outcome = Compatibility::new_failure(toolchain.clone(), "msg".to_string());
 
         assert!(!outcome.is_success());
-        assert_eq!(outcome.version(), &semver::Version::new(1, 2, 3));
+        assert_eq!(outcome.version(), &Version::new_full_version(1, 2, 3));
         assert_eq!(outcome.toolchain_spec(), &toolchain);
     }
 }

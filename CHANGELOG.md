@@ -12,6 +12,7 @@ the [discussions section](https://github.com/foresterre/cargo-msrv/discussions).
 
 ### Added
 
+* Added `--use-minor-channels` to the `find` subcommand, which checks and reports floating Rust channels such as `1.91` instead of exact patch releases.
 * Added the `bundled` release source, which uses a release index bundled with `cargo-msrv`
 * Added `bundled unless outdated` release source which also uses the release index bundled with `cargo-msrv`, but falls back to fetching from a newer release source if the age of the bundled index is too old (defaults to 42 days)
 * Added `github` release source, which fetches the known set of Rust versions from Rust's GitHub releases page
@@ -25,6 +26,11 @@ the [discussions section](https://github.com/foresterre/cargo-msrv/discussions).
 
 ### Changed
 
+* ⚠️ Breaking change (Rust API): `cargo_msrv::Find::run` returns `MSRV` on success instead of `semver::Version`.
+  `cargo_msrv::Compatibility::version()` and `Toolchain::version()` on reporter events now return `&version_number::Version`.
+* ⚠️ Breaking change (Rust API): `cargo_msrv::search_method::FindMinimalSupportedRustVersion::find_toolchain` takes `&[version_number::Version]` instead of `&[RustRelease<Stable>]`.
+* ⚠️ Breaking change (Rust API): Replace `RustReleasesContext::consider_patch_releases` with `FindContext::candidate_mode`.
+  Set `use_minor_channels: false` in existing `cargo_msrv::cli::FindOpts` literals, and handle `PatchBoundWithMinorChannels` when matching the context error exhaustively.
 * Updated `rust-releases` to `0.34.0`
 * If toolchain target information is available from the selected rust-releases index, `cargo-msrv` will now only include toolchains which have the provided target (defaults to the host) and components
 * The `--workspace`, `--package` and `--exclude` flags are now given after the subcommand, like cargo does (`cargo msrv find --package a`), and are accepted by `find`, `verify`, `show`, `set` and `list`

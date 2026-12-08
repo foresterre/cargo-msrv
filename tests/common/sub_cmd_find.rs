@@ -9,6 +9,7 @@ use msrv::MSRV;
 use std::convert::TryFrom;
 use std::ffi::OsString;
 use std::iter::FromIterator;
+use version_number::Version;
 
 pub fn find_msrv<I: IntoIterator<Item = T>, T: Into<OsString> + Clone>(
     with_args: I,
@@ -108,18 +109,18 @@ pub fn find_msrv_with_releases<
 
 #[derive(Default)]
 pub struct TestResult {
-    successful_checks: Vec<semver::Version>,
-    failed_checks: Vec<semver::Version>,
+    successful_checks: Vec<Version>,
+    failed_checks: Vec<Version>,
     msrv: Option<MSRV>,
     package_msrvs: Vec<(Option<String>, Option<MSRV>)>,
 }
 
 impl TestResult {
-    pub fn add_success(&mut self, version: semver::Version) {
+    pub fn add_success(&mut self, version: Version) {
         self.successful_checks.push(version);
     }
 
-    pub fn add_failure(&mut self, version: semver::Version) {
+    pub fn add_failure(&mut self, version: Version) {
         self.failed_checks.push(version);
     }
 
@@ -135,11 +136,11 @@ impl TestResult {
         &self.package_msrvs
     }
 
-    pub fn successful_checks(&self) -> &[semver::Version] {
+    pub fn successful_checks(&self) -> &[Version] {
         &self.successful_checks
     }
 
-    pub fn failed_checks(&self) -> &[semver::Version] {
+    pub fn failed_checks(&self) -> &[Version] {
         &self.failed_checks
     }
 

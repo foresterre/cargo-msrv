@@ -1,6 +1,6 @@
 use crate::SubCommand;
 use crate::compatibility::{CheckTarget, IsCompatible};
-use crate::context::{FindContext, SearchMethod};
+use crate::context::{FindCandidateMode, FindContext, SearchMethod};
 use crate::error::{CargoMSRVError, NoToolchainsToTryError, TResult};
 use crate::msrv::MinimumSupportedRustVersion;
 use crate::reporter::Reporter;
@@ -12,12 +12,12 @@ use cargo_msrv_context::context::error::Error as ContextError;
 use cargo_msrv_context::{Package, SelectedPackage};
 use cargo_msrv_rust_releases::releases_filter::ReleasesFilter;
 use cargo_msrv_rust_releases::{
-    AvailabilityFilter, ExcludedRelease, ReleaseIndex, RustRelease, Stable, to_semver,
+    AvailabilityFilter, ExcludedRelease, ReleaseIndex, RustRelease, Stable,
 };
 use cargo_msrv_rust_tools::write_toolchain_file;
 use cargo_msrv_search::Error as SearchError;
 use msrv::MSRV;
-use version_number::{BaseVersion, FullVersion, Version};
+use version_number::Version;
 use write_msrv::write_msrv;
 
 mod write_msrv;
@@ -42,7 +42,7 @@ where
     C: IsCompatible,
 {
     type Context = FindContext;
-    type Output = semver::Version;
+    type Output = MSRV;
 
     fn run(&self, ctx: &Self::Context, reporter: &impl Reporter) -> TResult<Self::Output> {
         find_msrv(ctx, reporter, self.release_index, &self.check_for)
@@ -54,7 +54,7 @@ fn find_msrv<C: IsCompatible>(
     reporter: &impl Reporter,
     release_index: &ReleaseIndex,
     check_for: impl Fn(CheckTarget) -> C,
-) -> TResult<semver::Version> {
+) -> TResult<MSRV> {
     let mut found = Vec::new();
     let mut failed_commands = Vec::new();
 
@@ -89,7 +89,7 @@ fn find_msrv<C: IsCompatible>(
         .ok_or(CargoMSRVError::Context(ContextError::EmptySelection))?;
 
     if ctx.write_toolchain_file {
-        let path = write_toolchain_file(&msrv, ctx.environment.workspace_root())?;
+        let path = write_toolchain_file(msrv.version(), ctx.environment.workspace_root())?;
 
         reporter.report_event(AuxiliaryOutput::new(
             Destination::file(path),
@@ -106,7 +106,7 @@ fn find_package_msrv(
     release_index: &ReleaseIndex,
     package: Option<&Package>,
     runner: &impl IsCompatible,
-) -> TResult<Option<semver::Version>> {
+) -> TResult<Option<MSRV>> {
     let search_result = search(ctx, reporter, release_index, package, runner)?;
 
     match &search_result {
@@ -121,23 +121,21 @@ fn find_package_msrv(
                 "found minimal-compatible toolchain"
             );
 
+            let msrv = MSRV::from(toolchain.version().clone());
             if ctx.write_msrv {
                 let cargo_toml =
                     package.map_or_else(|| ctx.environment.manifest(), |p| p.manifest_path.clone());
 
                 write_msrv(
                     reporter,
-                    MSRV::from(BaseVersion::new(
-                        toolchain.version().major,
-                        toolchain.version().minor,
-                    )),
+                    MSRV::from(msrv.short_version()),
                     Some(release_index), // Reuse the already obtained index
                     &cargo_toml,
                     package.map(SelectedPackage::from),
                 )?;
             }
 
-            Ok(Some(toolchain.version().clone()))
+            Ok(Some(msrv))
         }
     }
 }
@@ -156,7 +154,7 @@ fn search(
         .resolve_minimum_version(package.or_else(|| ctx.environment.oldest_edition_package()));
 
     let releases_filter = ReleasesFilter::new(
-        ctx.rust_releases.consider_patch_releases,
+        ctx.candidate_mode == FindCandidateMode::AllPatches,
         min.as_ref(),
         ctx.rust_releases.maximum_rust_version.as_ref(),
     );
@@ -191,11 +189,23 @@ fn run_with_search_method(
     let search_method = ctx.search_method;
     info!(?search_method);
 
+    let versions: Vec<_> = included_releases
+        .iter()
+        .map(|release| {
+            let v = release.version().version;
+            if ctx.candidate_mode == FindCandidateMode::MinorChannel {
+                Version::new_base_version(v.major(), v.minor())
+            } else {
+                Version::new_full_version(v.major(), v.minor(), v.patch())
+            }
+        })
+        .collect();
+
     // Run a linear or binary search depending on the configuration
     match search_method {
         SearchMethod::Linear => run_searcher(
             &Linear::new(runner, &ctx.toolchain),
-            included_releases,
+            &versions,
             excluded_releases,
             ctx,
             package,
@@ -203,7 +213,7 @@ fn run_with_search_method(
         ),
         SearchMethod::Bisect => run_searcher(
             &Bisect::new(runner, &ctx.toolchain),
-            included_releases,
+            &versions,
             excluded_releases,
             ctx,
             package,
@@ -214,14 +224,14 @@ fn run_with_search_method(
 
 fn run_searcher(
     method: &impl FindMinimalSupportedRustVersion,
-    releases: &[RustRelease<Stable>],
+    versions: &[Version],
     excluded_releases: &[ExcludedRelease],
     ctx: &FindContext,
     package: Option<&Package>,
     reporter: &impl Reporter,
 ) -> TResult<MinimumSupportedRustVersion> {
     let minimum_capable = method
-        .find_toolchain(releases, reporter)
+        .find_toolchain(versions, reporter)
         .map_err(|err| match err {
             SearchError::NoToolchainsToTry(inner) if !inner.has_clues() => {
                 CargoMSRVError::NoToolchainsToTry(no_toolchains_to_try(ctx, excluded_releases))
@@ -229,16 +239,27 @@ fn run_searcher(
             err => err.into(),
         })?;
 
-    report_outcome(&minimum_capable, releases, ctx, package, reporter)?;
+    report_outcome(&minimum_capable, versions, ctx, package, reporter)?;
 
     Ok(minimum_capable)
+}
+
+fn reported_minimum(ctx: &FindContext) -> Option<Version> {
+    ctx.rust_releases.minimum_rust_version.as_ref().map(|min| {
+        // An edition alias resolves to a full version even when searching minor channels.
+        if ctx.candidate_mode == FindCandidateMode::MinorChannel {
+            Version::new_base_version(min.major(), min.minor())
+        } else {
+            min.clone()
+        }
+    })
 }
 
 fn no_toolchains_to_try(
     ctx: &FindContext,
     excluded_releases: &[ExcludedRelease],
 ) -> NoToolchainsToTryError {
-    let user_min = ctx.rust_releases.minimum_rust_version.clone();
+    let user_min = reported_minimum(ctx);
     let user_max = ctx.rust_releases.maximum_rust_version.clone();
 
     let error = NoToolchainsToTryError::with_details(user_min, user_max);
@@ -256,37 +277,32 @@ fn no_toolchains_to_try(
 
 fn report_outcome(
     minimum_capable: &MinimumSupportedRustVersion,
-    releases: &[RustRelease<Stable>],
+    versions: &[Version],
     ctx: &FindContext,
     package: Option<&Package>,
     reporter: &impl Reporter,
 ) -> TResult<()> {
-    let (min, max) = min_max_releases(releases)?;
+    let (max, min) = versions
+        .first()
+        .zip(versions.last())
+        .ok_or(CargoMSRVError::RustReleasesEmptyReleaseSet)?;
     let package = package.map(SelectedPackage::from);
 
-    let minimum_considered = ctx
-        .rust_releases
-        .minimum_rust_version
-        .clone()
-        .unwrap_or(min);
+    let minimum_considered = reported_minimum(ctx).unwrap_or_else(|| min.clone());
 
     let maximum_considered = ctx
         .rust_releases
         .maximum_rust_version
-        .clone()
-        .unwrap_or(max);
+        .as_ref()
+        .unwrap_or(max)
+        .clone();
 
     let target = ctx.toolchain.target;
     let search_method = ctx.search_method;
 
     match minimum_capable {
         MinimumSupportedRustVersion::Toolchain { toolchain } => {
-            let version = toolchain.version();
-            let msrv = MSRV::from(FullVersion::new(
-                version.major,
-                version.minor,
-                version.patch,
-            ));
+            let msrv = MSRV::from(toolchain.version().clone());
 
             reporter.report_event(
                 FindResult::new_msrv(
@@ -313,22 +329,6 @@ fn report_outcome(
     }
 
     Ok(())
-}
-
-fn min_max_releases(rust_releases: &[RustRelease<Stable>]) -> TResult<(Version, Version)> {
-    let min = rust_releases
-        .last()
-        .map(|v| to_semver(v.version()))
-        .ok_or(CargoMSRVError::RustReleasesEmptyReleaseSet)?;
-    let max = rust_releases
-        .first()
-        .map(|v| to_semver(v.version()))
-        .ok_or(CargoMSRVError::RustReleasesEmptyReleaseSet)?;
-
-    Ok((
-        Version::new_full_version(min.major, min.minor, min.patch),
-        Version::new_full_version(max.major, max.minor, max.patch),
-    ))
 }
 
 #[cfg(test)]

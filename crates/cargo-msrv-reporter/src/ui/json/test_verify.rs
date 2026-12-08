@@ -2,11 +2,12 @@ use crate::JsonHandler;
 use crate::event::VerifyResult;
 use cargo_msrv_types::Toolchain;
 use storyteller::EventHandler;
+use version_number::Version;
 
 #[test]
 fn handler_success() {
     let event = VerifyResult::compatible(Toolchain::new(
-        semver::Version::new(1, 2, 3),
+        Version::new_full_version(1, 2, 3),
         "my-target",
         &[],
     ));
@@ -37,7 +38,7 @@ fn handler_success() {
 #[test]
 fn event_success() {
     let event = VerifyResult::compatible(Toolchain::new(
-        semver::Version::new(1, 2, 3),
+        Version::new_full_version(1, 2, 3),
         "my-target",
         &[],
     ));
@@ -60,7 +61,7 @@ fn event_success() {
 #[test]
 fn handler_failure_with_message() {
     let event = VerifyResult::incompatible(
-        Toolchain::new(semver::Version::new(1, 2, 3), "my-target", &[]),
+        Toolchain::new(Version::new_full_version(1, 2, 3), "my-target", &[]),
         Some("Hello World".to_string()),
     );
 
@@ -91,7 +92,7 @@ fn handler_failure_with_message() {
 #[test]
 fn event_failure_with_message() {
     let event = VerifyResult::incompatible(
-        Toolchain::new(semver::Version::new(1, 2, 3), "my-target", &[]),
+        Toolchain::new(Version::new_full_version(1, 2, 3), "my-target", &[]),
         Some("Hello World".to_string()),
     );
 
@@ -114,7 +115,7 @@ fn event_failure_with_message() {
 #[test]
 fn handler_failure_without_message() {
     let event = VerifyResult::incompatible(
-        Toolchain::new(semver::Version::new(1, 2, 3), "my-target", &[]),
+        Toolchain::new(Version::new_full_version(1, 2, 3), "my-target", &[]),
         None,
     );
 
@@ -144,7 +145,7 @@ fn handler_failure_without_message() {
 #[test]
 fn event_failure_without_message() {
     let event = VerifyResult::incompatible(
-        Toolchain::new(semver::Version::new(1, 2, 3), "my-target", &[]),
+        Toolchain::new(Version::new_full_version(1, 2, 3), "my-target", &[]),
         None,
     );
 

@@ -1,5 +1,6 @@
 use cargo_msrv_context::SelectedPackage;
 use msrv::MSRV;
+use version_number::Version;
 
 pub struct Summary {
     rows: Vec<SummaryRow>,
@@ -13,10 +14,7 @@ pub struct SummaryRow {
 
 pub enum Outcome {
     Msrv(Option<MSRV>),
-    Verified {
-        version: semver::Version,
-        compatible: bool,
-    },
+    Verified { version: Version, compatible: bool },
     Version(MSRV),
 }
 
@@ -32,7 +30,7 @@ impl Summary {
     pub fn verified(
         &mut self,
         package: Option<&SelectedPackage>,
-        version: &semver::Version,
+        version: &Version,
         compatible: bool,
     ) {
         let outcome = Outcome::Verified {

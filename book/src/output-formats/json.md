@@ -463,6 +463,8 @@ Rust toolchain file respectively. The act of writing this (additional) output is
 }
 ```
 
+With `find --use-minor-channels`, `result.version` is a channel string such as `"1.38"`. Without the flag, it remains an exact release string as shown above.
+
 **example 2: list with direct-deps**
 
 ```json lines
