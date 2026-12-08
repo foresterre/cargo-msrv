@@ -87,168 +87,46 @@ mod tests {
     use crate::compatibility::TestRunner;
     use cargo_msrv_reporter::TestReporterWrapper;
     use cargo_msrv_rust_releases::ReleaseIndex;
-    use std::iter::FromIterator;
 
-    fn toolchain_context() -> ToolchainContext {
-        ToolchainContext {
+    const NEWEST: Version = Version::new_full_version(1, 56, 0);
+    const MIDDLE: Version = Version::new_full_version(1, 55, 0);
+    const OLDEST: Version = Version::new_full_version(1, 54, 0);
+    const EXACT: &[Version] = &[NEWEST, MIDDLE, OLDEST];
+
+    #[yare::parameterized(
+        none_supported = { EXACT, &[], None },
+        all_supported = { EXACT, EXACT, Some(OLDEST) },
+        most_recent_only = { EXACT, &[NEWEST], Some(NEWEST) },
+        least_recent_only_expects_rust_backwards_compat = { EXACT, &[OLDEST], None },
+        middle_one_only_expects_rust_backwards_compat = { EXACT, &[MIDDLE], None },
+    )]
+    fn find_toolchain_with_linear(
+        search_space: &[Version],
+        accepted: &[Version],
+        expected: Option<Version>,
+    ) {
+        let reporter = TestReporterWrapper::default();
+        let runner = TestRunner::with_ok("x", accepted);
+        let toolchain = ToolchainContext {
             host: "x",
             target: "x",
             components: &[],
-        }
-    }
-
-    fn accepted_versions(releases: &[RustRelease<Stable>]) -> Vec<Version> {
-        releases
-            .iter()
-            .map(|r| {
-                let v = r.version().version;
-                Version::new_full_version(v.major(), v.minor(), v.patch())
-            })
-            .collect()
-    }
-
-    #[test]
-    fn none_supported() {
-        let reporter = TestReporterWrapper::default();
-
-        let runner = TestRunner::with_ok("x", &[]);
-        let index = ReleaseIndex::from_iter(vec![
-            RustRelease::new(Stable::new(1, 56, 0), None, []),
-            RustRelease::new(Stable::new(1, 55, 0), None, []),
-            RustRelease::new(Stable::new(1, 54, 0), None, []),
-        ]);
-
-        let toolchain = toolchain_context();
-        let linear_search = Linear::new(&runner, &toolchain);
-
-        let search_space = index.releases();
-        let actual = linear_search
-            .find_toolchain(&search_space, reporter.get())
-            .unwrap();
-
-        let expected = MinimumSupportedRustVersion::NoCompatibleToolchain;
-
-        assert_eq!(actual, expected);
-    }
-
-    #[test]
-    fn all_supported() {
-        let reporter = TestReporterWrapper::default();
-
-        let releases = vec![
-            RustRelease::new(Stable::new(1, 56, 0), None, []),
-            RustRelease::new(Stable::new(1, 55, 0), None, []),
-            RustRelease::new(Stable::new(1, 54, 0), None, []),
-        ];
-
-        let accepted = accepted_versions(&releases);
-        let runner = TestRunner::with_ok("x", accepted.iter());
-        let index = ReleaseIndex::from_iter(releases);
-
-        let toolchain = toolchain_context();
-        let linear_search = Linear::new(&runner, &toolchain);
-
-        let search_space = index.releases();
-        let actual = linear_search
-            .find_toolchain(&search_space, reporter.get())
-            .unwrap();
-
-        let expected = MinimumSupportedRustVersion::Toolchain {
-            toolchain: Toolchain::new(Version::new_full_version(1, 54, 0), "x", &[]),
         };
-
-        assert_eq!(actual, expected);
-    }
-
-    #[test]
-    fn most_recent_only() {
-        let reporter = TestReporterWrapper::default();
-
-        let supported_releases = [RustRelease::new(Stable::new(1, 56, 0), None, [])];
-
-        let index_of_releases = vec![
-            RustRelease::new(Stable::new(1, 56, 0), None, []),
-            RustRelease::new(Stable::new(1, 55, 0), None, []),
-            RustRelease::new(Stable::new(1, 54, 0), None, []),
-        ];
-
-        let accepted = accepted_versions(&supported_releases);
-        let runner = TestRunner::with_ok("x", accepted.iter());
-        let index = ReleaseIndex::from_iter(index_of_releases);
-
-        let toolchain = toolchain_context();
-        let linear_search = Linear::new(&runner, &toolchain);
-
-        let search_space = index.releases();
-        let actual = linear_search
-            .find_toolchain(&search_space, reporter.get())
+        let index = ReleaseIndex::from_iter(search_space.iter().map(|v| {
+            let release = Stable::new(
+                v.major(),
+                v.minor(),
+                v.patch().expect("exact release fixture"),
+            );
+            RustRelease::new(release, None, [])
+        }));
+        let actual = Linear::new(&runner, &toolchain)
+            .find_toolchain(&index.releases(), reporter.get())
             .unwrap();
 
-        let expected = MinimumSupportedRustVersion::Toolchain {
-            toolchain: Toolchain::new(Version::new_full_version(1, 56, 0), "x", &[]),
-        };
-
-        assert_eq!(actual, expected);
-    }
-
-    #[test]
-    fn least_recent_only_expects_rust_backwards_compat() {
-        let reporter = TestReporterWrapper::default();
-
-        let supported_releases = [RustRelease::new(Stable::new(1, 54, 0), None, [])];
-
-        let index_of_releases = vec![
-            RustRelease::new(Stable::new(1, 56, 0), None, []),
-            RustRelease::new(Stable::new(1, 55, 0), None, []),
-            RustRelease::new(Stable::new(1, 54, 0), None, []),
-        ];
-
-        let accepted = accepted_versions(&supported_releases);
-        let runner = TestRunner::with_ok("x", accepted.iter());
-        let index = ReleaseIndex::from_iter(index_of_releases);
-
-        let toolchain = toolchain_context();
-        let linear_search = Linear::new(&runner, &toolchain);
-
-        let search_space = index.releases();
-        let actual = linear_search
-            .find_toolchain(&search_space, reporter.get())
-            .unwrap();
-
-        // Not 1.54, since we expect that the Rust 1.56 must be able to compile everything that 1.54
-        // can.
-        let expected = MinimumSupportedRustVersion::NoCompatibleToolchain;
-
-        assert_eq!(actual, expected);
-    }
-
-    #[test]
-    fn middle_one_only_expects_rust_backwards_compat() {
-        let reporter = TestReporterWrapper::default();
-
-        let supported_releases = [RustRelease::new(Stable::new(1, 55, 0), None, [])];
-
-        let index_of_releases = [
-            RustRelease::new(Stable::new(1, 56, 0), None, []),
-            RustRelease::new(Stable::new(1, 55, 0), None, []),
-            RustRelease::new(Stable::new(1, 54, 0), None, []),
-        ];
-
-        let accepted = accepted_versions(&supported_releases);
-        let runner = TestRunner::with_ok("x", accepted.iter());
-        let index = ReleaseIndex::from_iter(index_of_releases);
-
-        let toolchain = toolchain_context();
-        let linear_search = Linear::new(&runner, &toolchain);
-
-        let search_space = index.releases();
-        let actual = linear_search
-            .find_toolchain(&search_space, reporter.get())
-            .unwrap();
-
-        // Not 1.55, since we expect that the Rust 1.56 must be able to compile everything that 1.54
-        // can.
-        let expected = MinimumSupportedRustVersion::NoCompatibleToolchain;
-        assert_eq!(actual, expected);
+        assert_eq!(
+            actual,
+            MinimumSupportedRustVersion::from_option(expected.map(|v| Toolchain::new(v, "x", &[])))
+        );
     }
 }
