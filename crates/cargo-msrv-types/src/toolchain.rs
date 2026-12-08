@@ -65,12 +65,27 @@ mod tests_toolchain_spec {
         assert_eq!(toolchain.spec(), "1.2.3-x");
     }
 
-    #[test]
-    fn get_version() {
-        let version = Version::new_full_version(1, 2, 3);
-        let toolchain = Toolchain::new(version, "x", &[]);
+    #[yare::parameterized(
+        full = { Version::new_full_version(1, 2, 3), "1.2.3-x" },
+        minor = { Version::new_base_version(1, 2), "1.2-x" },
+    )]
+    fn get_version(version: Version, expected_spec: &str) {
+        let toolchain = Toolchain::new(version.clone(), "x", &[]);
 
-        assert_eq!(toolchain.version(), &Version::new_full_version(1, 2, 3));
+        assert_eq!(toolchain.version(), &version);
+        assert_eq!(toolchain.spec(), expected_spec);
+        assert_eq!(toolchain.to_string(), expected_spec);
+    }
+
+    #[yare::parameterized(
+        minor = { Version::new_base_version(1, 91), "1.91" },
+        explicit_patch = { Version::new_full_version(1, 91, 0), "1.91.0" },
+    )]
+    fn serialized_version(version: Version, expected: &str) {
+        let toolchain = Toolchain::new(version, "x", &[]);
+        let json = serde_json::to_value(toolchain).unwrap();
+
+        assert_eq!(json["version"], expected);
     }
 
     #[test]

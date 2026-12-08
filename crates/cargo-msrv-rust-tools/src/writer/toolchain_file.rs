@@ -277,4 +277,10 @@ channel = "1.36.0"
 "#;
         assert_eq!(&content, expected);
     }
+
+    #[test]
+    fn minor_channel_formats_as_two_component() {
+        let content = format_toolchain_file(&version_number::Version::new_base_version(1, 22));
+        assert_eq!(content, "[toolchain]\nchannel = \"1.22\"\n");
+    }
 }
