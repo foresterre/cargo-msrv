@@ -75,6 +75,18 @@ version
 does not contain new features, thus no features to impact the MSRV. When you provide this flag however, these additional
 patch versions will be included in the search space.
 
+**`--use-minor-channels`**
+
+Check `major.minor` Rust toolchain channels (such as `1.91`) instead of exact patch releases.
+Rustup handles installation and may update an already installed channel. cargo-msrv does not look up
+or ensure the exact patch release pointed to.
+
+In this mode, `--min` and `--max` version bounds must be in the two-component form.
+For example `cargo msrv find --use-minor-channels --min 1.85 --max 1.91`.
+Edition aliases such as `--min 2021` are still accepted.
+
+Conflicts with `--include-all-patch-releases`.
+
 **`--ignore-lockfile`**
 
 Temporarily (re)moves the lockfile, so it will not interfere with the building process. This is important when
@@ -97,18 +109,18 @@ with `--log-target stdout`. When `--no-log` is present, this option will be igno
 
 **`--max` version**
 
-Latest (most recent) version to take into account. The version must match a valid three component Rust toolchain
-version,
-and be semver compatible. An example of an acceptable versions is "1.35.0", while "1.35", "^1.35.0" and "1.35.0-beta"
-are not valid.
+Latest (most recent) version to take into account.
+The version must either match a valid three component Rust toolchain version,
+or match a valid two component Rust minor channel.
+Examples of acceptable versions are "1.35.0" and "1.35"; "^1.35.0" and "1.35.0-beta" are not valid.
 
 **`--min` version**
 
-Earliest (least recent) version to take into account. The version must match a valid three component Rust toolchain
-version,
-and be semver compatible. Edition aliases may also be used. An example of an acceptable versions is "1.35.0", while
-"1.35", "^1.35.0" and "1.35.0-beta" are not valid. Editions map to the first version in which they were introduced, so
-for example "1.56.0" for edition "2021".
+Earliest (least recent) version to take into account.
+The version must either match a valid three component Rust toolchain version,
+or match a valid two component Rust minor channel, or be an edition alias.
+Examples of acceptable versions are "1.35.0" and "1.35"; "^1.35.0" and "1.35.0-beta" are not valid.
+Editions map to the first version in which they were introduced, so for example "1.56.0" for edition "2021".
 
 **`--no-check-feedback`**
 
@@ -159,6 +171,8 @@ Supply a custom target triplet to use as Rust distribution. If absent, the rustu
 Output a rust-toolchain file with the determined MSRV as toolchain. The toolchain file will pin the Rust version for
 this crate.
 See [here](https://rust-lang.github.io/rustup/overrides.html#the-toolchain-file) for more about the toolchain-file.
+
+When using `--use-minor-channels`, the toolchain file specifies a minor channel instead of an exact point release.
 
 **`-V, --version`**
 
