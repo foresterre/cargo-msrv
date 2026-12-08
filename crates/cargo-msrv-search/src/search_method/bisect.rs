@@ -132,6 +132,11 @@ mod tests {
             ],
             Version::new_full_version(1, 56, 1)
         },
+        minor_channel = {
+            &[Version::new_base_version(1, 56)],
+            &[Version::new_base_version(1, 56)],
+            Version::new_base_version(1, 56)
+        },
         one_option = {
             &[
                 Version::new_full_version(1, 56, 1),

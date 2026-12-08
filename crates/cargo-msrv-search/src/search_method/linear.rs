@@ -85,6 +85,7 @@ mod tests {
     const MIDDLE: Version = Version::new_full_version(1, 55, 0);
     const OLDEST: Version = Version::new_full_version(1, 54, 0);
     const EXACT: &[Version] = &[NEWEST, MIDDLE, OLDEST];
+    const MINOR: Version = Version::new_base_version(1, 56);
 
     #[yare::parameterized(
         none_supported = { EXACT, &[], None },
@@ -92,6 +93,7 @@ mod tests {
         most_recent_only = { EXACT, &[NEWEST], Some(NEWEST) },
         least_recent_only_expects_rust_backwards_compat = { EXACT, &[OLDEST], None },
         middle_one_only_expects_rust_backwards_compat = { EXACT, &[MIDDLE], None },
+        minor_channel = { &[MINOR], &[MINOR], Some(MINOR) },
     )]
     fn find_toolchain_with_linear(
         search_space: &[Version],
