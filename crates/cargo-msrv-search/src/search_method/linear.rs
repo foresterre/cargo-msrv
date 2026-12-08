@@ -7,8 +7,9 @@ use crate::search_method::FindMinimalSupportedRustVersion;
 use cargo_msrv_context::{SearchMethod, ToolchainContext};
 use cargo_msrv_reporter::Reporter;
 use cargo_msrv_reporter::event::{FindMsrv, Progress};
-use cargo_msrv_rust_releases::{RustRelease, Stable, to_semver};
+use cargo_msrv_rust_releases::{RustRelease, Stable};
 use cargo_msrv_types::Toolchain;
+use version_number::Version;
 
 pub struct Linear<'runner, 'ctx, R: IsCompatible> {
     runner: &'runner R,
@@ -24,8 +25,9 @@ impl<'runner, 'ctx, R: IsCompatible> Linear<'runner, 'ctx, R> {
     }
 
     fn toolchain_for(&self, release: &RustRelease<Stable>) -> Toolchain {
+        let v = release.version().version;
         Toolchain::new(
-            to_semver(release.version()),
+            Version::new_full_version(v.major(), v.minor(), v.patch()),
             self.toolchain_ctx.target,
             self.toolchain_ctx.components,
         )
@@ -95,8 +97,14 @@ mod tests {
         }
     }
 
-    fn accepted_versions(releases: &[RustRelease<Stable>]) -> Vec<semver::Version> {
-        releases.iter().map(|r| to_semver(r.version())).collect()
+    fn accepted_versions(releases: &[RustRelease<Stable>]) -> Vec<Version> {
+        releases
+            .iter()
+            .map(|r| {
+                let v = r.version().version;
+                Version::new_full_version(v.major(), v.minor(), v.patch())
+            })
+            .collect()
     }
 
     #[test]
@@ -146,7 +154,7 @@ mod tests {
             .unwrap();
 
         let expected = MinimumSupportedRustVersion::Toolchain {
-            toolchain: Toolchain::new(semver::Version::new(1, 54, 0), "x", &[]),
+            toolchain: Toolchain::new(Version::new_full_version(1, 54, 0), "x", &[]),
         };
 
         assert_eq!(actual, expected);
@@ -177,7 +185,7 @@ mod tests {
             .unwrap();
 
         let expected = MinimumSupportedRustVersion::Toolchain {
-            toolchain: Toolchain::new(semver::Version::new(1, 56, 0), "x", &[]),
+            toolchain: Toolchain::new(Version::new_full_version(1, 56, 0), "x", &[]),
         };
 
         assert_eq!(actual, expected);

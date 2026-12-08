@@ -28,12 +28,13 @@ mod tests {
     use crate::TestReporterWrapper;
     use crate::event::Message;
     use storyteller::EventReporter;
+    use version_number::Version;
 
     #[test]
     fn reported_event() {
         let reporter = TestReporterWrapper::default();
         let event = CheckToolchain::new(Toolchain::new(
-            semver::Version::new(1, 2, 3),
+            Version::new_full_version(1, 2, 3),
             "test_target",
             &[],
         ));

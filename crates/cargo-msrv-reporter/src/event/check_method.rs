@@ -56,6 +56,7 @@ mod tests {
     use crate::event::Message;
     use camino::Utf8Path;
     use storyteller::EventReporter;
+    use version_number::Version;
 
     #[yare::parameterized(
         rustup_run_with_path = { Method::rustup_run(["hello"], Utf8Path::new("haha")) },
@@ -64,7 +65,7 @@ mod tests {
     fn reported_event(method: Method) {
         let reporter = TestReporterWrapper::default();
         let event = CheckMethod::new(
-            Toolchain::new(semver::Version::new(1, 2, 3), "test_target", &[]),
+            Toolchain::new(Version::new_full_version(1, 2, 3), "test_target", &[]),
             method,
         );
 

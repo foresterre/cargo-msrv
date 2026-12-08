@@ -36,7 +36,7 @@ fn bisect_find_only_last() {
     ]);
 
     let reporter = TestReporterWrapper::default();
-    let runner = TestRunner::with_ok("x", &[semver::Version::new(1, 56, 0)]);
+    let runner = TestRunner::with_ok("x", &[Version::new_full_version(1, 56, 0)]);
 
     let cmd = Find::new(&index, |_| &runner);
     let mut context = create_test_context();
@@ -46,7 +46,7 @@ fn bisect_find_only_last() {
     context.rust_releases.minimum_rust_version = Some(Version::new_full_version(1, 37, 0));
 
     let found = cmd.run(&context, reporter.get()).unwrap();
-    assert_eq!(found, semver::Version::new(1, 56, 0));
+    assert_eq!(found.version(), &Version::new_full_version(1, 56, 0));
 
     let events = reporter.wait_for_events();
     let expected: Vec<Event> = vec![
@@ -77,11 +77,11 @@ fn bisect_find_all_compatible() {
     let runner = TestRunner::with_ok(
         "x",
         &[
-            semver::Version::new(1, 56, 0),
-            semver::Version::new(1, 55, 0),
-            semver::Version::new(1, 54, 0),
-            semver::Version::new(1, 53, 0),
-            semver::Version::new(1, 52, 0),
+            Version::new_full_version(1, 56, 0),
+            Version::new_full_version(1, 55, 0),
+            Version::new_full_version(1, 54, 0),
+            Version::new_full_version(1, 53, 0),
+            Version::new_full_version(1, 52, 0),
         ],
     );
 
@@ -93,7 +93,7 @@ fn bisect_find_all_compatible() {
     ctx.rust_releases.minimum_rust_version = Some(Version::new_full_version(1, 52, 0));
 
     let found = cmd.run(&ctx, reporter.get()).unwrap();
-    assert_eq!(found, semver::Version::new(1, 52, 0));
+    assert_eq!(found.version(), &Version::new_full_version(1, 52, 0));
 
     let events = reporter.wait_for_events();
     let expected: Vec<Event> = vec![
@@ -293,12 +293,12 @@ mod unavailable_toolchains {
         let index = ReleaseIndex::from_iter(vec![release(58, HOST), release(57, OTHER)]);
 
         let reporter = TestReporterWrapper::default();
-        let runner = TestRunner::with_ok(HOST, &[semver::Version::new(1, 58, 0)]);
+        let runner = TestRunner::with_ok(HOST, &[Version::new_full_version(1, 58, 0)]);
 
         let cmd = Find::new(&index, |_| &runner);
         let found = cmd.run(&create_context(), reporter.get()).unwrap();
 
-        assert_eq!(found, semver::Version::new(1, 58, 0));
+        assert_eq!(found.version(), &Version::new_full_version(1, 58, 0));
     }
 
     #[test]
@@ -378,12 +378,12 @@ mod workspace {
         let command = target.run_command.components().join(" ");
         let accepted = if command.contains("--package a") {
             vec![
-                semver::Version::new(1, 56, 0),
-                semver::Version::new(1, 57, 0),
-                semver::Version::new(1, 58, 0),
+                Version::new_full_version(1, 56, 0),
+                Version::new_full_version(1, 57, 0),
+                Version::new_full_version(1, 58, 0),
             ]
         } else if command.contains("--package b") {
-            vec![semver::Version::new(1, 58, 0)]
+            vec![Version::new_full_version(1, 58, 0)]
         } else {
             vec![]
         };
@@ -415,7 +415,7 @@ mod workspace {
             .run(&ctx, reporter.get())
             .unwrap();
 
-        assert_eq!(found, semver::Version::new(1, 58, 0));
+        assert_eq!(found.version(), &Version::new_full_version(1, 58, 0));
 
         let events = reporter.wait_for_events();
         assert_eq!(
@@ -506,12 +506,12 @@ mod workspace {
         let reporter = TestReporterWrapper::default();
 
         let found = Find::new(&index, |_| {
-            TestRunner::with_ok("x", &[semver::Version::new(1, 57, 0)])
+            TestRunner::with_ok("x", &[Version::new_full_version(1, 57, 0)])
         })
         .run(&ctx, reporter.get())
         .unwrap();
 
-        assert_eq!(found, semver::Version::new(1, 57, 0));
+        assert_eq!(found.version(), &Version::new_full_version(1, 57, 0));
 
         let results = reporter
             .wait_for_events()

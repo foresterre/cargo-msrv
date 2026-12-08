@@ -248,7 +248,7 @@ mod tests {
     #[test]
     fn verify_true() {
         let event = VerifyResult::compatible(Toolchain::new(
-            semver::Version::new(1, 2, 3),
+            Version::new_full_version(1, 2, 3),
             "test_target",
             &[],
         ));
@@ -270,7 +270,7 @@ mod tests {
     #[test]
     fn verify_false_no_error_message() {
         let event = VerifyResult::incompatible(
-            Toolchain::new(semver::Version::new(1, 2, 3), "test_target", &[]),
+            Toolchain::new(Version::new_full_version(1, 2, 3), "test_target", &[]),
             None,
         );
 
@@ -291,7 +291,7 @@ mod tests {
     #[test]
     fn verify_false_with_error_message() {
         let event = VerifyResult::incompatible(
-            Toolchain::new(semver::Version::new(1, 2, 3), "test_target", &[]),
+            Toolchain::new(Version::new_full_version(1, 2, 3), "test_target", &[]),
             Some("error message".to_string()),
         );
 
@@ -370,7 +370,7 @@ mod tests {
         }
         handler.handle(
             VerifyResult::incompatible(
-                Toolchain::new(semver::Version::new(1, 2, 3), "test_target", &[]),
+                Toolchain::new(Version::new_full_version(1, 2, 3), "test_target", &[]),
                 None,
             )
             .with_package(package("b"))

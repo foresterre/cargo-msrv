@@ -739,10 +739,10 @@ dependencies = [
  "indicatif",
  "msrv",
  "owo-colors",
- "semver",
  "storyteller",
  "terminal_size",
  "tracing",
+ "version-number 1.0.0",
 ]
 
 [[package]]
@@ -796,7 +796,6 @@ dependencies = [
  "cargo-msrv-types",
  "ctrlc",
  "owo-colors",
- "semver",
  "storyteller",
  "thiserror 2.0.21",
  "tracing",
@@ -816,9 +815,9 @@ name = "cargo-msrv-types"
 version = "0.20.0-beta.6"
 dependencies = [
  "camino",
- "semver",
  "serde",
  "thiserror 2.0.21",
+ "version-number 1.0.0",
 ]
 
 [[package]]

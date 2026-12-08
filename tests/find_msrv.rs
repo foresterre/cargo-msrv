@@ -11,7 +11,7 @@ use cargo_msrv_rust_releases::{RustRelease, Stable};
 use msrv::MSRV;
 use parameterized::parameterized;
 use std::path::Path;
-use version_number::FullVersion;
+use version_number::{FullVersion, Version};
 
 mod common;
 
@@ -206,7 +206,7 @@ fn msrv_with_old_lockfile() {
 }
 
 mod minimum_from_edition {
-    use super::{RustRelease, Stable};
+    use super::{RustRelease, Stable, Version};
     use crate::common::Fixture;
     use crate::common::sub_cmd_find::find_msrv_with_releases;
 
@@ -240,8 +240,8 @@ mod minimum_from_edition {
         assert_eq!(
             test_result.successful_checks(),
             &[
-                semver::Version::new(1, 32, 0),
-                semver::Version::new(1, 31, 0)
+                Version::new_full_version(1, 32, 0),
+                Version::new_full_version(1, 31, 0)
             ]
         );
     }
@@ -335,8 +335,8 @@ fn cargo_features_option() {
     assert_eq!(
         test_result.successful_checks(),
         &[
-            semver::Version::new(1, 58, 1),
-            semver::Version::new(1, 56, 1)
+            Version::new_full_version(1, 58, 1),
+            Version::new_full_version(1, 56, 1)
         ]
     );
 }
@@ -369,8 +369,8 @@ fn cargo_all_features_flag() {
     assert_eq!(
         test_result.successful_checks(),
         &[
-            semver::Version::new(1, 58, 1),
-            semver::Version::new(1, 56, 1)
+            Version::new_full_version(1, 58, 1),
+            Version::new_full_version(1, 56, 1)
         ]
     );
 }
@@ -403,8 +403,8 @@ fn cargo_no_default_features_flag() {
     assert_eq!(
         test_result.successful_checks(),
         &[
-            semver::Version::new(1, 58, 1),
-            semver::Version::new(1, 56, 1)
+            Version::new_full_version(1, 58, 1),
+            Version::new_full_version(1, 56, 1)
         ]
     );
 }

@@ -45,12 +45,13 @@ mod tests {
     use crate::TestReporterWrapper;
     use crate::event::Message;
     use storyteller::EventReporter;
+    use version_number::Version;
 
     #[test]
     fn reported_compatible_toolchain() {
         let reporter = TestReporterWrapper::default();
         let event = CheckResult::compatible(Toolchain::new(
-            semver::Version::new(1, 2, 3),
+            Version::new_full_version(1, 2, 3),
             "test_target",
             &[],
         ));
@@ -70,7 +71,7 @@ mod tests {
     fn reported_incompatible_toolchain(error_message: Option<String>) {
         let reporter = TestReporterWrapper::default();
         let event = CheckResult::incompatible(
-            Toolchain::new(semver::Version::new(1, 2, 3), "test_target", &[]),
+            Toolchain::new(Version::new_full_version(1, 2, 3), "test_target", &[]),
             error_message,
         );
 

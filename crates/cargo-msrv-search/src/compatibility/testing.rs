@@ -2,8 +2,8 @@ use crate::TResult;
 use crate::compatibility::IsCompatible;
 use crate::outcome::Compatibility;
 use cargo_msrv_types::Toolchain;
-use semver::Version;
 use std::collections::HashSet;
+use version_number::Version;
 
 #[derive(Clone)]
 pub struct TestRunner {

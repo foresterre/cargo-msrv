@@ -22,7 +22,6 @@ bisector = "1.0.0"
 camino = { workspace = true }
 ctrlc = "3.5.1"
 owo-colors = { workspace = true }
-semver = { workspace = true }
 storyteller = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }

@@ -17,7 +17,7 @@ use cargo_msrv_rust_releases::{
 use cargo_msrv_rust_tools::write_toolchain_file;
 use cargo_msrv_search::Error as SearchError;
 use msrv::MSRV;
-use version_number::{BaseVersion, FullVersion, Version};
+use version_number::Version;
 use write_msrv::write_msrv;
 
 mod write_msrv;
@@ -42,7 +42,7 @@ where
     C: IsCompatible,
 {
     type Context = FindContext;
-    type Output = semver::Version;
+    type Output = MSRV;
 
     fn run(&self, ctx: &Self::Context, reporter: &impl Reporter) -> TResult<Self::Output> {
         find_msrv(ctx, reporter, self.release_index, &self.check_for)
@@ -54,7 +54,7 @@ fn find_msrv<C: IsCompatible>(
     reporter: &impl Reporter,
     release_index: &ReleaseIndex,
     check_for: impl Fn(CheckTarget) -> C,
-) -> TResult<semver::Version> {
+) -> TResult<MSRV> {
     let mut found = Vec::new();
     let mut failed_commands = Vec::new();
 
@@ -89,7 +89,7 @@ fn find_msrv<C: IsCompatible>(
         .ok_or(CargoMSRVError::Context(ContextError::EmptySelection))?;
 
     if ctx.write_toolchain_file {
-        let path = write_toolchain_file(&msrv, ctx.environment.workspace_root())?;
+        let path = write_toolchain_file(msrv.version(), ctx.environment.workspace_root())?;
 
         reporter.report_event(AuxiliaryOutput::new(
             Destination::file(path),
@@ -106,7 +106,7 @@ fn find_package_msrv(
     release_index: &ReleaseIndex,
     package: Option<&Package>,
     runner: &impl IsCompatible,
-) -> TResult<Option<semver::Version>> {
+) -> TResult<Option<MSRV>> {
     let search_result = search(ctx, reporter, release_index, package, runner)?;
 
     match &search_result {
@@ -121,23 +121,21 @@ fn find_package_msrv(
                 "found minimal-compatible toolchain"
             );
 
+            let msrv = MSRV::from(toolchain.version().clone());
             if ctx.write_msrv {
                 let cargo_toml =
                     package.map_or_else(|| ctx.environment.manifest(), |p| p.manifest_path.clone());
 
                 write_msrv(
                     reporter,
-                    MSRV::from(BaseVersion::new(
-                        toolchain.version().major,
-                        toolchain.version().minor,
-                    )),
+                    MSRV::from(msrv.short_version()),
                     Some(release_index), // Reuse the already obtained index
                     &cargo_toml,
                     package.map(SelectedPackage::from),
                 )?;
             }
 
-            Ok(Some(toolchain.version().clone()))
+            Ok(Some(msrv))
         }
     }
 }
@@ -281,12 +279,7 @@ fn report_outcome(
 
     match minimum_capable {
         MinimumSupportedRustVersion::Toolchain { toolchain } => {
-            let version = toolchain.version();
-            let msrv = MSRV::from(FullVersion::new(
-                version.major,
-                version.minor,
-                version.patch,
-            ));
+            let msrv = MSRV::from(toolchain.version().clone());
 
             reporter.report_event(
                 FindResult::new_msrv(
