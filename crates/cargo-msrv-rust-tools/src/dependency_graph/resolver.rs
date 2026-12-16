@@ -56,12 +56,16 @@ where
     for dependency in dependencies {
         for child in dependency.deps {
             use cargo_metadata::DependencyKind;
-            // do not include dev-dependencies
-            // you need normal and build dependencies to build crates, but not dev
-            if child
-                .dep_kinds
-                .iter()
-                .all(|k| k.kind == DependencyKind::Normal || k.kind == DependencyKind::Build)
+            // Do not include dev-only dependencies: you need normal and build
+            // dependencies to build crates, but not dev. A dependency can be
+            // both a normal (or build) dependency and a dev-dependency, in
+            // which case it is still needed to build the crate. An empty
+            // `dep_kinds` list, as reported by older Cargo versions, is kept.
+            if child.dep_kinds.is_empty()
+                || child
+                    .dep_kinds
+                    .iter()
+                    .any(|k| k.kind == DependencyKind::Normal || k.kind == DependencyKind::Build)
             {
                 let child = graph.index()[&child.pkg];
                 let ancestor = graph.index()[&dependency.id];
@@ -145,6 +149,36 @@ mod tests {
             .map(|index| graph.packages()[index].name.to_string())
             .collect::<Vec<_>>();
 
+        assert_eq!(dependencies, ["b"]);
+    }
+
+    #[test]
+    fn normal_and_dev_dependency_is_an_edge() {
+        let dir = TempDir::new().unwrap();
+        dir.child("Cargo.toml")
+            .write_str("[workspace]\nmembers = [\"a\", \"b\", \"c\"]\nresolver = \"2\"\n")
+            .unwrap();
+        package(
+            &dir,
+            "a",
+            "b = { path = \"../b\" }\n\n[dev-dependencies]\nb = { path = \"../b\" }\nc = { path = \"../c\" }\n",
+        );
+        package(&dir, "b", "");
+        package(&dir, "c", "");
+
+        let graph = resolve(&dir);
+
+        let a = graph
+            .find_by_manifest_path(&manifest_of(&dir, "a"))
+            .unwrap();
+        let dependencies = graph
+            .packages()
+            .neighbors_directed(a.into(), petgraph::Direction::Outgoing)
+            .map(|index| graph.packages()[index].name.to_string())
+            .collect::<Vec<_>>();
+
+        // `b` is a normal dependency as well as a dev-dependency, so it must
+        // stay in the graph, while the dev-only dependency `c` is excluded.
         assert_eq!(dependencies, ["b"]);
     }
 
