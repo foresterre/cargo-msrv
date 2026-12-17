@@ -9,8 +9,6 @@ use version_number::Version;
 #[derive(Clone)]
 pub struct TestRunner {
     accept_versions: HashSet<Version>,
-    // we want to save check attempts for later introspection, but `is_compatible` takes `&self`
-    // so internal mutability pattern is necessary here
     attempts: RefCell<Vec<Version>>,
     target: &'static str,
 }
