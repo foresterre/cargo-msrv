@@ -45,15 +45,18 @@ mod tests {
     use crate::TestReporterWrapper;
     use crate::event::Message;
     use storyteller::EventReporter;
+    use version_number::Version;
 
-    #[test]
-    fn reported_compatible_toolchain() {
+    #[yare::parameterized(
+        exact = { Version::new_full_version(1, 2, 3), "1.2.3" },
+        minor = { Version::new_base_version(1, 2), "1.2" },
+    )]
+    fn reported_compatible_toolchain(version: Version, expected: &str) {
         let reporter = TestReporterWrapper::default();
-        let event = CheckResult::compatible(Toolchain::new(
-            semver::Version::new(1, 2, 3),
-            "test_target",
-            &[],
-        ));
+        let event = CheckResult::compatible(Toolchain::new(version, "test_target", &[]));
+
+        let json = serde_json::to_value(&event).unwrap();
+        assert_eq!(json["toolchain"]["version"], expected);
 
         reporter.get().report_event(event.clone()).unwrap();
 
@@ -70,7 +73,7 @@ mod tests {
     fn reported_incompatible_toolchain(error_message: Option<String>) {
         let reporter = TestReporterWrapper::default();
         let event = CheckResult::incompatible(
-            Toolchain::new(semver::Version::new(1, 2, 3), "test_target", &[]),
+            Toolchain::new(Version::new_full_version(1, 2, 3), "test_target", &[]),
             error_message,
         );
 

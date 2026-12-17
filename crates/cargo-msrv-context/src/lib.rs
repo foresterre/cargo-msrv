@@ -6,7 +6,7 @@ pub mod default_target;
 pub mod types;
 
 pub use context::{
-    CargoProject, CheckCommandContext, Context, EnvironmentContext, FindContext, ListContext,
-    Package, Project, RustReleasesContext, SearchMethod, SelectedPackage, SetContext, ShowContext,
-    ToolchainContext, TracingOptions, VerifyContext,
+    CargoProject, CheckCommandContext, Context, EnvironmentContext, FindCandidateMode, FindContext,
+    ListContext, Package, Project, RustReleasesContext, SearchMethod, SelectedPackage, SetContext,
+    ShowContext, ToolchainContext, TracingOptions, VerifyContext,
 };

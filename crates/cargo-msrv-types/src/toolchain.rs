@@ -1,9 +1,10 @@
 use std::sync::OnceLock;
+use version_number::Version;
 
 #[derive(Debug, Clone, Eq, PartialEq, serde::Serialize)]
 #[serde(rename_all = "snake_case")]
 pub struct Toolchain {
-    version: semver::Version,
+    version: Version,
     target: &'static str,
     components: &'static [&'static str],
     #[serde(skip)]
@@ -12,7 +13,7 @@ pub struct Toolchain {
 
 impl Toolchain {
     pub fn new(
-        version: semver::Version,
+        version: Version,
         target: &'static str,
         components: &'static [&'static str],
     ) -> Self {
@@ -29,7 +30,7 @@ impl Toolchain {
             .get_or_init(|| make_toolchain_spec(&self.version, self.target))
     }
 
-    pub fn version(&self) -> &semver::Version {
+    pub fn version(&self) -> &Version {
         &self.version
     }
 
@@ -48,7 +49,7 @@ impl std::fmt::Display for Toolchain {
     }
 }
 
-fn make_toolchain_spec(version: &semver::Version, target: &str) -> String {
+fn make_toolchain_spec(version: &Version, target: &str) -> String {
     format!("{}-{}", version, target)
 }
 
@@ -58,23 +59,38 @@ mod tests_toolchain_spec {
 
     #[test]
     fn get_spec() {
-        let version = semver::Version::new(1, 2, 3);
+        let version = Version::new_full_version(1, 2, 3);
         let toolchain = Toolchain::new(version, "x", &[]);
 
         assert_eq!(toolchain.spec(), "1.2.3-x");
     }
 
-    #[test]
-    fn get_version() {
-        let version = semver::Version::new(1, 2, 3);
-        let toolchain = Toolchain::new(version, "x", &[]);
+    #[yare::parameterized(
+        full = { Version::new_full_version(1, 2, 3), "1.2.3-x" },
+        minor = { Version::new_base_version(1, 2), "1.2-x" },
+    )]
+    fn get_version(version: Version, expected_spec: &str) {
+        let toolchain = Toolchain::new(version.clone(), "x", &[]);
 
-        assert_eq!(toolchain.version(), &semver::Version::new(1, 2, 3));
+        assert_eq!(toolchain.version(), &version);
+        assert_eq!(toolchain.spec(), expected_spec);
+        assert_eq!(toolchain.to_string(), expected_spec);
+    }
+
+    #[yare::parameterized(
+        minor = { Version::new_base_version(1, 91), "1.91" },
+        explicit_patch = { Version::new_full_version(1, 91, 0), "1.91.0" },
+    )]
+    fn serialized_version(version: Version, expected: &str) {
+        let toolchain = Toolchain::new(version, "x", &[]);
+        let json = serde_json::to_value(toolchain).unwrap();
+
+        assert_eq!(json["version"], expected);
     }
 
     #[test]
     fn get_target() {
-        let version = semver::Version::new(1, 2, 3);
+        let version = Version::new_full_version(1, 2, 3);
         let toolchain = Toolchain::new(version, "x", &[]);
 
         assert_eq!(toolchain.target(), "x");
@@ -82,7 +98,7 @@ mod tests_toolchain_spec {
 
     #[test]
     fn get_components() {
-        let version = semver::Version::new(1, 2, 3);
+        let version = Version::new_full_version(1, 2, 3);
         let toolchain = Toolchain::new(version, "x", &["hello", "chris!"]);
 
         assert_eq!(toolchain.components(), &["hello", "chris!"]);
@@ -95,7 +111,7 @@ mod tests_make_toolchain_spec {
 
     #[test]
     fn display() {
-        let version = semver::Version::new(1, 2, 3);
+        let version = Version::new_full_version(1, 2, 3);
         let toolchain = Toolchain::new(version, "y", &[]);
 
         let spec = format!("{}", toolchain);
@@ -105,7 +121,7 @@ mod tests_make_toolchain_spec {
 
     #[test]
     fn make_spec() {
-        let version = semver::Version::new(1, 2, 3);
+        let version = Version::new_full_version(1, 2, 3);
         let spec = make_toolchain_spec(&version, "y");
 
         assert_eq!(spec, "1.2.3-y");
@@ -113,7 +129,7 @@ mod tests_make_toolchain_spec {
 
     #[test]
     fn display_ignores_components() {
-        let version = semver::Version::new(1, 2, 3);
+        let version = Version::new_full_version(1, 2, 3);
         let toolchain = Toolchain::new(version, "y", &["to", "be", "ignored"]);
 
         let spec = format!("{}", toolchain);

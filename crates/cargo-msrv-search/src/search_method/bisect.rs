@@ -9,8 +9,8 @@ use crate::search_method::FindMinimalSupportedRustVersion;
 use cargo_msrv_context::{SearchMethod, ToolchainContext};
 use cargo_msrv_reporter::Reporter;
 use cargo_msrv_reporter::event::{FindMsrv, Progress};
-use cargo_msrv_rust_releases::{RustRelease, Stable, to_semver};
 use cargo_msrv_types::Toolchain;
+use version_number::Version;
 
 pub struct Bisect<'runner, 'ctx, R: IsCompatible> {
     runner: &'runner R,
@@ -25,9 +25,9 @@ impl<'runner, 'ctx, R: IsCompatible> Bisect<'runner, 'ctx, R> {
         }
     }
 
-    fn toolchain_for(&self, release: &RustRelease<Stable>) -> Toolchain {
+    fn toolchain_for(&self, version: &Version) -> Toolchain {
         Toolchain::new(
-            to_semver(release.version()),
+            version.clone(),
             self.toolchain_ctx.target,
             self.toolchain_ctx.components,
         )
@@ -35,10 +35,10 @@ impl<'runner, 'ctx, R: IsCompatible> Bisect<'runner, 'ctx, R> {
 
     fn run_check(
         &self,
-        release: &RustRelease<Stable>,
+        version: &Version,
         _reporter: &impl Reporter,
     ) -> TResult<ConvergeTo<Incompatible, Compatible>> {
-        let toolchain = self.toolchain_for(release);
+        let toolchain = self.toolchain_for(version);
 
         match self.runner.is_compatible(&toolchain) {
             Ok(outcome) => match outcome {
@@ -66,7 +66,7 @@ impl<'runner, 'ctx, R: IsCompatible> Bisect<'runner, 'ctx, R> {
 impl<R: IsCompatible> FindMinimalSupportedRustVersion for Bisect<'_, '_, R> {
     fn find_toolchain(
         &self,
-        search_space: &[RustRelease<Stable>],
+        search_space: &[Version],
         reporter: &impl Reporter,
     ) -> TResult<MinimumSupportedRustVersion> {
         info!(?search_space);
@@ -84,7 +84,7 @@ impl<R: IsCompatible> FindMinimalSupportedRustVersion for Bisect<'_, '_, R> {
             while let Step {
                 indices: next_indices,
                 result: Some(step),
-            } = searcher.try_bisect(|release| self.run_check(release, reporter), indices)?
+            } = searcher.try_bisect(|version| self.run_check(version, reporter), indices)?
             {
                 iteration += 1;
 
@@ -111,205 +111,209 @@ impl<R: IsCompatible> FindMinimalSupportedRustVersion for Bisect<'_, '_, R> {
 
 #[cfg(test)]
 mod tests {
-    use cargo_msrv_rust_releases::{RustRelease, Stable};
-
     use crate::compatibility::TestRunner;
     use crate::search_method::FindMinimalSupportedRustVersion;
     use cargo_msrv_context::ToolchainContext;
     use cargo_msrv_reporter::TestReporterWrapper;
 
     use super::Bisect;
+    use version_number::Version;
 
     #[yare::parameterized(
         regression288_search_space_of_3_all_succeed = {
             &[
-                RustRelease::new(Stable::new(1, 58, 1), None, []),
-                RustRelease::new(Stable::new(1, 57, 0), None, []),
-                RustRelease::new(Stable::new(1, 56, 1), None, []),
+                Version::new_full_version(1, 58, 1),
+                Version::new_full_version(1, 57, 0),
+                Version::new_full_version(1, 56, 1),
             ], &[
-                semver::Version::new(1, 58, 1),
-                semver::Version::new(1, 57, 0),
-                semver::Version::new(1, 56, 1),
+                Version::new_full_version(1, 58, 1),
+                Version::new_full_version(1, 57, 0),
+                Version::new_full_version(1, 56, 1),
             ],
-            semver::Version::new(1, 56, 1)
+            Version::new_full_version(1, 56, 1)
+        },
+        minor_channel = {
+            &[Version::new_base_version(1, 56)],
+            &[Version::new_base_version(1, 56)],
+            Version::new_base_version(1, 56)
         },
         one_option = {
             &[
-                RustRelease::new(Stable::new(1, 56, 1), None, []),
+                Version::new_full_version(1, 56, 1),
             ],
             &[
-                semver::Version::new(1, 56, 1)
+                Version::new_full_version(1, 56, 1)
             ],
-            semver::Version::new(1, 56, 1)
+            Version::new_full_version(1, 56, 1)
         },
         search_space_of_3_most_recent_two_succeed = {
             &[
-                RustRelease::new(Stable::new(1, 58, 0), None, []),
-                RustRelease::new(Stable::new(1, 57, 0), None, []),
-                RustRelease::new(Stable::new(1, 56, 0), None, []),
+                Version::new_full_version(1, 58, 0),
+                Version::new_full_version(1, 57, 0),
+                Version::new_full_version(1, 56, 0),
             ],
             &[
-                semver::Version::new(1, 58, 0),
-                semver::Version::new(1, 57, 0),
+                Version::new_full_version(1, 58, 0),
+                Version::new_full_version(1, 57, 0),
             ],
-            semver::Version::new(1, 57, 0)
+            Version::new_full_version(1, 57, 0)
         },
         search_space_of_3_most_recent_one_succeeds = {
             &[
-                RustRelease::new(Stable::new(1, 58, 0), None, []),
-                RustRelease::new(Stable::new(1, 57, 0), None, []),
-                RustRelease::new(Stable::new(1, 56, 0), None, []),
+                Version::new_full_version(1, 58, 0),
+                Version::new_full_version(1, 57, 0),
+                Version::new_full_version(1, 56, 0),
             ],
             &[
-                semver::Version::new(1, 58, 0),
+                Version::new_full_version(1, 58, 0),
             ],
-            semver::Version::new(1, 58, 0)
+            Version::new_full_version(1, 58, 0)
         },
 
         search_space_of_2_all_succeed = {
             &[
-                RustRelease::new(Stable::new(1, 58, 0), None, []),
-                RustRelease::new(Stable::new(1, 57, 0), None, []),
+                Version::new_full_version(1, 58, 0),
+                Version::new_full_version(1, 57, 0),
             ], &[
-                semver::Version::new(1, 58, 0),
-                semver::Version::new(1, 57, 0),
+                Version::new_full_version(1, 58, 0),
+                Version::new_full_version(1, 57, 0),
             ],
-            semver::Version::new(1, 57, 0)
+            Version::new_full_version(1, 57, 0)
         },
         search_space_of_2_most_recent_one_succeeds = {
             &[
-                RustRelease::new(Stable::new(1, 58, 0), None, []),
-                RustRelease::new(Stable::new(1, 57, 0), None, []),
+                Version::new_full_version(1, 58, 0),
+                Version::new_full_version(1, 57, 0),
             ], &[
-                semver::Version::new(1, 58, 0),
+                Version::new_full_version(1, 58, 0),
             ],
-            semver::Version::new(1, 58, 0)
+            Version::new_full_version(1, 58, 0)
         },
         search_space_of_4_all_succeed = {
             &[
-                RustRelease::new(Stable::new(1, 58, 0), None, []),
-                RustRelease::new(Stable::new(1, 57, 0), None, []),
-                RustRelease::new(Stable::new(1, 56, 0), None, []),
-                RustRelease::new(Stable::new(1, 55, 0), None, []),
+                Version::new_full_version(1, 58, 0),
+                Version::new_full_version(1, 57, 0),
+                Version::new_full_version(1, 56, 0),
+                Version::new_full_version(1, 55, 0),
             ], &[
-                semver::Version::new(1, 58, 0),
-                semver::Version::new(1, 57, 0),
-                semver::Version::new(1, 56, 0),
-                semver::Version::new(1, 55, 0),
+                Version::new_full_version(1, 58, 0),
+                Version::new_full_version(1, 57, 0),
+                Version::new_full_version(1, 56, 0),
+                Version::new_full_version(1, 55, 0),
             ],
-            semver::Version::new(1, 55, 0)
+            Version::new_full_version(1, 55, 0)
         },
         search_space_of_4_most_recent_three_succeed = {
             &[
-                RustRelease::new(Stable::new(1, 58, 0), None, []),
-                RustRelease::new(Stable::new(1, 57, 0), None, []),
-                RustRelease::new(Stable::new(1, 56, 0), None, []),
-                RustRelease::new(Stable::new(1, 55, 0), None, []),
+                Version::new_full_version(1, 58, 0),
+                Version::new_full_version(1, 57, 0),
+                Version::new_full_version(1, 56, 0),
+                Version::new_full_version(1, 55, 0),
             ], &[
-                semver::Version::new(1, 58, 0),
-                semver::Version::new(1, 57, 0),
-                semver::Version::new(1, 56, 0),
+                Version::new_full_version(1, 58, 0),
+                Version::new_full_version(1, 57, 0),
+                Version::new_full_version(1, 56, 0),
             ],
-            semver::Version::new(1, 56, 0)
+            Version::new_full_version(1, 56, 0)
         },
         search_space_of_4_most_recent_two_succeed = {
             &[
-                RustRelease::new(Stable::new(1, 58, 0), None, []),
-                RustRelease::new(Stable::new(1, 57, 0), None, []),
-                RustRelease::new(Stable::new(1, 56, 0), None, []),
-                RustRelease::new(Stable::new(1, 55, 0), None, []),
+                Version::new_full_version(1, 58, 0),
+                Version::new_full_version(1, 57, 0),
+                Version::new_full_version(1, 56, 0),
+                Version::new_full_version(1, 55, 0),
             ], &[
-                semver::Version::new(1, 58, 0),
-                semver::Version::new(1, 57, 0),
+                Version::new_full_version(1, 58, 0),
+                Version::new_full_version(1, 57, 0),
             ],
-            semver::Version::new(1, 57, 0)
+            Version::new_full_version(1, 57, 0)
         },
         search_space_of_4_most_recent_one_succeeds = {
             &[
-                RustRelease::new(Stable::new(1, 58, 0), None, []),
-                RustRelease::new(Stable::new(1, 57, 0), None, []),
-                RustRelease::new(Stable::new(1, 56, 0), None, []),
-                RustRelease::new(Stable::new(1, 55, 0), None, []),
+                Version::new_full_version(1, 58, 0),
+                Version::new_full_version(1, 57, 0),
+                Version::new_full_version(1, 56, 0),
+                Version::new_full_version(1, 55, 0),
             ], &[
-                semver::Version::new(1, 58, 0),
+                Version::new_full_version(1, 58, 0),
             ],
-            semver::Version::new(1, 58, 0)
+            Version::new_full_version(1, 58, 0)
         },
         search_space_of_5_all_succeed = {
             &[
-                RustRelease::new(Stable::new(1, 58, 0), None, []),
-                RustRelease::new(Stable::new(1, 57, 0), None, []),
-                RustRelease::new(Stable::new(1, 56, 0), None, []),
-                RustRelease::new(Stable::new(1, 55, 0), None, []),
-                RustRelease::new(Stable::new(1, 54, 0), None, []),
+                Version::new_full_version(1, 58, 0),
+                Version::new_full_version(1, 57, 0),
+                Version::new_full_version(1, 56, 0),
+                Version::new_full_version(1, 55, 0),
+                Version::new_full_version(1, 54, 0),
             ], &[
-                semver::Version::new(1, 58, 0),
-                semver::Version::new(1, 57, 0),
-                semver::Version::new(1, 56, 0),
-                semver::Version::new(1, 55, 0),
-                semver::Version::new(1, 54, 0),
+                Version::new_full_version(1, 58, 0),
+                Version::new_full_version(1, 57, 0),
+                Version::new_full_version(1, 56, 0),
+                Version::new_full_version(1, 55, 0),
+                Version::new_full_version(1, 54, 0),
             ],
-            semver::Version::new(1, 54, 0)
+            Version::new_full_version(1, 54, 0)
         },
         search_space_of_5_most_recent_four_succeed = {
             &[
-                RustRelease::new(Stable::new(1, 58, 0), None, []),
-                RustRelease::new(Stable::new(1, 57, 0), None, []),
-                RustRelease::new(Stable::new(1, 56, 0), None, []),
-                RustRelease::new(Stable::new(1, 55, 0), None, []),
-                RustRelease::new(Stable::new(1, 54, 0), None, []),
+                Version::new_full_version(1, 58, 0),
+                Version::new_full_version(1, 57, 0),
+                Version::new_full_version(1, 56, 0),
+                Version::new_full_version(1, 55, 0),
+                Version::new_full_version(1, 54, 0),
             ], &[
-                semver::Version::new(1, 58, 0),
-                semver::Version::new(1, 57, 0),
-                semver::Version::new(1, 56, 0),
-                semver::Version::new(1, 55, 0),
+                Version::new_full_version(1, 58, 0),
+                Version::new_full_version(1, 57, 0),
+                Version::new_full_version(1, 56, 0),
+                Version::new_full_version(1, 55, 0),
             ],
-            semver::Version::new(1, 55, 0)
+            Version::new_full_version(1, 55, 0)
         },
         search_space_of_5_most_recent_three_succeed = {
             &[
-                RustRelease::new(Stable::new(1, 58, 0), None, []),
-                RustRelease::new(Stable::new(1, 57, 0), None, []),
-                RustRelease::new(Stable::new(1, 56, 0), None, []),
-                RustRelease::new(Stable::new(1, 55, 0), None, []),
-                RustRelease::new(Stable::new(1, 54, 0), None, []),
+                Version::new_full_version(1, 58, 0),
+                Version::new_full_version(1, 57, 0),
+                Version::new_full_version(1, 56, 0),
+                Version::new_full_version(1, 55, 0),
+                Version::new_full_version(1, 54, 0),
             ], &[
-                semver::Version::new(1, 58, 0),
-                semver::Version::new(1, 57, 0),
-                semver::Version::new(1, 56, 0),
+                Version::new_full_version(1, 58, 0),
+                Version::new_full_version(1, 57, 0),
+                Version::new_full_version(1, 56, 0),
             ],
-            semver::Version::new(1, 56, 0)
+            Version::new_full_version(1, 56, 0)
         },
         search_space_of_5_most_recent_two_succeed = {
             &[
-                RustRelease::new(Stable::new(1, 58, 0), None, []),
-                RustRelease::new(Stable::new(1, 57, 0), None, []),
-                RustRelease::new(Stable::new(1, 56, 0), None, []),
-                RustRelease::new(Stable::new(1, 55, 0), None, []),
-                RustRelease::new(Stable::new(1, 54, 0), None, []),
+                Version::new_full_version(1, 58, 0),
+                Version::new_full_version(1, 57, 0),
+                Version::new_full_version(1, 56, 0),
+                Version::new_full_version(1, 55, 0),
+                Version::new_full_version(1, 54, 0),
             ], &[
-                semver::Version::new(1, 58, 0),
-                semver::Version::new(1, 57, 0),
+                Version::new_full_version(1, 58, 0),
+                Version::new_full_version(1, 57, 0),
             ],
-            semver::Version::new(1, 57, 0)
+            Version::new_full_version(1, 57, 0)
         },
         search_space_of_5_most_recent_one_succeeds = {
             &[
-                RustRelease::new(Stable::new(1, 58, 0), None, []),
-                RustRelease::new(Stable::new(1, 57, 0), None, []),
-                RustRelease::new(Stable::new(1, 56, 0), None, []),
-                RustRelease::new(Stable::new(1, 55, 0), None, []),
-                RustRelease::new(Stable::new(1, 54, 0), None, []),
+                Version::new_full_version(1, 58, 0),
+                Version::new_full_version(1, 57, 0),
+                Version::new_full_version(1, 56, 0),
+                Version::new_full_version(1, 55, 0),
+                Version::new_full_version(1, 54, 0),
             ], &[
-                semver::Version::new(1, 58, 0),
+                Version::new_full_version(1, 58, 0),
             ],
-            semver::Version::new(1, 58, 0)
+            Version::new_full_version(1, 58, 0)
         },
     )]
     fn find_toolchain_with_bisect(
-        search_space: &[RustRelease<Stable>],
-        accept: &[semver::Version],
-        expected_msrv: semver::Version,
+        search_space: &[Version],
+        accept: &[Version],
+        expected_msrv: Version,
     ) {
         let runner = TestRunner::with_ok("x", accept);
         let toolchain = ToolchainContext {

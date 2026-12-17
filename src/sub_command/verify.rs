@@ -10,6 +10,7 @@ use cargo_msrv_rust_releases::{FindMatchingVersion, ReleaseIndex, to_semver};
 use cargo_msrv_types::Toolchain;
 use msrv::MSRV;
 use std::fmt;
+use version_number::Version;
 
 /// Verifier which determines whether a given Rust version is deemed compatible or not.
 pub struct Verify<'index, F> {
@@ -92,7 +93,8 @@ fn verify_msrv(
 
     let target = ctx.toolchain.target;
     let components = ctx.toolchain.components;
-    let toolchain = Toolchain::new(version.clone(), target, components);
+    let version = Version::new_full_version(version.major, version.minor, version.patch);
+    let toolchain = Toolchain::new(version, target, components);
     let package = check.package.as_ref().map(SelectedPackage::from);
 
     match runner.is_compatible(&toolchain)? {

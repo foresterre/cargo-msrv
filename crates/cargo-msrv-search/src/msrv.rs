@@ -27,7 +27,7 @@ impl MinimumSupportedRustVersion {
 
 impl MinimumSupportedRustVersion {
     #[cfg(test)]
-    pub fn unwrap_version(&self) -> semver::Version {
+    pub fn unwrap_version(&self) -> version_number::Version {
         if let Self::Toolchain { toolchain, .. } = self {
             return toolchain.version().clone();
         }
@@ -40,10 +40,11 @@ impl MinimumSupportedRustVersion {
 mod tests {
     use crate::msrv::MinimumSupportedRustVersion;
     use cargo_msrv_types::Toolchain;
+    use version_number::Version;
 
     #[test]
     fn accept() {
-        let version = semver::Version::new(1, 2, 3);
+        let version = Version::new_full_version(1, 2, 3);
         let msrv =
             MinimumSupportedRustVersion::toolchain(Toolchain::new(version.clone(), "x", &[]));
 
@@ -54,7 +55,7 @@ mod tests {
 
     #[test]
     fn accept_from_option() {
-        let version = semver::Version::new(1, 2, 3);
+        let version = Version::new_full_version(1, 2, 3);
         let msrv = MinimumSupportedRustVersion::from_option(Some(Toolchain::new(
             version.clone(),
             "x",

@@ -1,6 +1,7 @@
 use camino::{Utf8Path, Utf8PathBuf};
 use cargo_msrv_types::{IoError, IoErrorSource};
 use std::fmt;
+use version_number::Version;
 
 const TOOLCHAIN_FILE: &str = "rust-toolchain";
 const TOOLCHAIN_FILE_TOML: &str = "rust-toolchain.toml";
@@ -10,7 +11,7 @@ const TOOLCHAIN_FILE_TOML: &str = "rust-toolchain.toml";
 // - consider: do not simply override, also support components, targets, profile
 //     - in reverse: use the values from rust-toolchain file to auto configure config
 pub fn write_toolchain_file(
-    stable_version: &semver::Version,
+    stable_version: &Version,
     crate_root: &Utf8Path,
 ) -> Result<Utf8PathBuf, IoError> {
     let path = toolchain_file(crate_root);
@@ -61,13 +62,14 @@ mod write_toolchain_file_tests {
     use assert_fs::prelude::*;
     use camino::Utf8Path;
     use cargo_msrv_types::{IoError, IoErrorSource};
+    use version_number::Version;
 
     #[test]
     fn no_toolchain_file_yet() {
         let tmp = assert_fs::TempDir::new().unwrap();
         let root = Utf8Path::from_path(tmp.path()).unwrap();
 
-        let version = semver::Version::new(1, 22, 44);
+        let version = Version::new_full_version(1, 22, 44);
 
         let toolchain_file = tmp.join("rust-toolchain");
         assert!(!toolchain_file.exists()); // should not exist yet
@@ -93,7 +95,7 @@ channel = "1.22.44"
         let root = tmp.path();
         let root = Utf8Path::from_path(root).unwrap();
 
-        let version = semver::Version::new(1, 33, 55);
+        let version = Version::new_full_version(1, 33, 55);
 
         let toolchain_file = tmp.join("rust-toolchain");
         let metadata = std::fs::metadata(&toolchain_file).unwrap(); // panics if file does not exist
@@ -119,7 +121,7 @@ channel = "1.33.55"
 
         let root = Utf8Path::from_path(tmp.path()).unwrap();
 
-        let version = semver::Version::new(1, 44, 66);
+        let version = Version::new_full_version(1, 44, 66);
 
         let toolchain_file_toml = tmp.join("rust-toolchain.toml");
         let metadata = std::fs::metadata(&toolchain_file_toml).unwrap(); // panics if file does not exist
@@ -146,7 +148,7 @@ channel = "1.44.66"
 
         let root = Utf8Path::from_path(tmp.path()).unwrap();
 
-        let version = semver::Version::new(1, 55, 77);
+        let version = Version::new_full_version(1, 55, 77);
 
         let toolchain_file = tmp.join("rust-toolchain");
         let toolchain_file_toml = tmp.join("rust-toolchain.toml");
@@ -179,7 +181,7 @@ channel = "1.55.77"
 
         let root = Utf8Path::from_path(tmp.path()).unwrap();
 
-        let version = semver::Version::new(2, 0, 5);
+        let version = Version::new_full_version(2, 0, 5);
 
         let path = write_toolchain_file(&version, root).unwrap();
 
@@ -193,7 +195,7 @@ channel = "1.55.77"
 
         let root = Utf8Path::from_path(tmp.path()).unwrap();
 
-        let version = semver::Version::new(2, 0, 5);
+        let version = Version::new_full_version(2, 0, 5);
 
         let error = write_toolchain_file(&version, root).unwrap_err();
         let expected_path = tmp.join("rust-toolchain");
@@ -274,5 +276,11 @@ mod format_toolchain_file_tests {
 channel = "1.36.0"
 "#;
         assert_eq!(&content, expected);
+    }
+
+    #[test]
+    fn minor_channel_formats_as_two_component() {
+        let content = format_toolchain_file(&version_number::Version::new_base_version(1, 22));
+        assert_eq!(content, "[toolchain]\nchannel = \"1.22\"\n");
     }
 }
