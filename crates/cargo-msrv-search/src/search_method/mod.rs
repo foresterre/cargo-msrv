@@ -13,10 +13,6 @@ pub mod bisect;
 /// the head.
 pub mod linear;
 
-// The search space's type is `Version` instead of a `RustRelease` in order to
-// support both minor channels and exact point releases.
-// Co-opting `RustRelease` to represent a minor channel is inappropriate because
-// it misconstrues the semantics of the type.
 pub trait FindMinimalSupportedRustVersion {
     /// Method to find the minimum capable toolchain.
     ///
