@@ -42,14 +42,47 @@ fn result_table(result: &FindResult) -> String {
             format!("{}", search_method.bright_purple()),
         ],
         ["MSRV:".to_string(), msrv(result)],
-        [
-            format!("{}", "Target:".dimmed()),
-            format!("{}", target.dimmed()),
-        ],
     ];
 
     let mut table = Table::new(Style::Blank, Width::AtMost(term_width()));
     table.rows(content).margin(Margin::new(2, 0, 1));
+    if let Some(declared_msrv) = result.declared_msrv() {
+        table.row(["Declared MSRV:".to_string(), declared_msrv.to_string()]);
+    }
+    table.row([
+        format!("{}", "Target:".dimmed()),
+        format!("{}", target.dimmed()),
+    ]);
 
     table.to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use cargo_msrv_context::context::SearchMethod;
+    use msrv::MSRV;
+
+    #[test]
+    fn declared_msrv_is_separate_from_the_found_version() {
+        let result = FindResult::new_msrv(
+            MSRV::new("1.56.0".parse().unwrap()),
+            "x",
+            "1.56.0".parse().unwrap(),
+            "1.60.0".parse().unwrap(),
+            SearchMethod::Linear,
+        );
+        assert!(!result_table(&result).contains("Declared MSRV:"));
+
+        let result = result.with_declared_msrv(Some(MSRV::new("1.60.0".parse().unwrap())));
+        let output = result_table(&result);
+        assert!(
+            output
+                .lines()
+                .any(|line| { line.trim_start().starts_with("MSRV:") && line.contains("1.56.0") })
+        );
+        assert!(output.lines().any(|line| {
+            line.trim_start().starts_with("Declared MSRV:") && line.contains("1.60.0")
+        }));
+    }
 }

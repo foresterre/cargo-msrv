@@ -405,6 +405,51 @@ mod workspace {
     }
 
     #[test]
+    fn reports_declared_msrv_for_only_the_package_that_sets_it() {
+        let tmp = assert_fs::TempDir::new().unwrap();
+        let mut ctx = workspace(&tmp);
+        let manifest = tmp.child("a/Cargo.toml");
+        manifest
+            .write_str(
+                "[package]\nname = \"a\"\nversion = \"0.1.0\"\nedition = \"2021\"\nrust-version = \"1.57\"\n",
+            )
+            .unwrap();
+        tmp.child("a/src/lib.rs").touch().unwrap();
+        let metadata = cargo_metadata::MetadataCommand::new()
+            .manifest_path(manifest.path())
+            .no_deps()
+            .exec()
+            .unwrap();
+        let Project::Cargo(project) = &mut ctx.environment.project else {
+            unreachable!();
+        };
+        project.first = Package::try_from(metadata.root_package().unwrap()).unwrap();
+
+        let reporter = TestReporterWrapper::default();
+        Find::new(&index(), runner_for)
+            .run(&ctx, reporter.get())
+            .unwrap();
+        let events = reporter.wait_for_events();
+        let declared: Vec<_> = events
+            .iter()
+            .filter_map(|event| match event.message() {
+                Message::SubcommandResult(SubcommandResult::Find(result)) => Some((
+                    result.package().unwrap().name.as_str(),
+                    result.declared_msrv().cloned(),
+                )),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            declared,
+            [
+                ("a", Some(MSRV::from(FullVersion::new(1, 57, 0)))),
+                ("b", None),
+            ]
+        );
+    }
+
+    #[test]
     fn each_package_has_its_own_msrv() {
         let tmp = assert_fs::TempDir::new().unwrap();
         let ctx = workspace(&tmp);

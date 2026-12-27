@@ -262,7 +262,6 @@ fn report_outcome(
     reporter: &impl Reporter,
 ) -> TResult<()> {
     let (min, max) = min_max_releases(releases)?;
-    let package = package.map(SelectedPackage::from);
 
     let minimum_considered = ctx
         .rust_releases
@@ -279,7 +278,7 @@ fn report_outcome(
     let target = ctx.toolchain.target;
     let search_method = ctx.search_method;
 
-    match minimum_capable {
+    let result = match minimum_capable {
         MinimumSupportedRustVersion::Toolchain { toolchain } => {
             let version = toolchain.version();
             let msrv = MSRV::from(FullVersion::new(
@@ -288,29 +287,27 @@ fn report_outcome(
                 version.patch,
             ));
 
-            reporter.report_event(
-                FindResult::new_msrv(
-                    msrv,
-                    target,
-                    minimum_considered,
-                    maximum_considered,
-                    search_method,
-                )
-                .with_package(package),
-            )?;
+            FindResult::new_msrv(
+                msrv,
+                target,
+                minimum_considered,
+                maximum_considered,
+                search_method,
+            )
         }
-        MinimumSupportedRustVersion::NoCompatibleToolchain => {
-            reporter.report_event(
-                FindResult::none(
-                    target,
-                    minimum_considered,
-                    maximum_considered,
-                    search_method,
-                )
-                .with_package(package),
-            )?;
-        }
-    }
+        MinimumSupportedRustVersion::NoCompatibleToolchain => FindResult::none(
+            target,
+            minimum_considered,
+            maximum_considered,
+            search_method,
+        ),
+    };
+
+    reporter.report_event(
+        result
+            .with_package(package.map(SelectedPackage::from))
+            .with_declared_msrv(package.and_then(|package| package.rust_version.clone())),
+    )?;
 
     Ok(())
 }
