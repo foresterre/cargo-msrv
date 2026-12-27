@@ -19,6 +19,9 @@ pub struct FindResult {
     #[serde(skip)]
     pub search_method: SearchMethod,
 
+    #[serde(skip)]
+    declared_msrv: Option<MSRV>,
+
     #[serde(skip_serializing_if = "Option::is_none")]
     package: Option<SelectedPackage>,
 
@@ -39,6 +42,7 @@ impl FindResult {
             maximum_version: max,
 
             search_method,
+            declared_msrv: None,
 
             package: None,
 
@@ -62,6 +66,7 @@ impl FindResult {
 
             search_method,
 
+            declared_msrv: None,
             package: None,
 
             result: ResultDetails::Undetermined { success: False },
@@ -75,6 +80,15 @@ impl FindResult {
 
     pub fn package(&self) -> Option<&SelectedPackage> {
         self.package.as_ref()
+    }
+
+    pub fn with_declared_msrv(mut self, declared_msrv: Option<MSRV>) -> Self {
+        self.declared_msrv = declared_msrv;
+        self
+    }
+
+    pub fn declared_msrv(&self) -> Option<&MSRV> {
+        self.declared_msrv.as_ref()
     }
 
     pub fn msrv(&self) -> Option<&MSRV> {

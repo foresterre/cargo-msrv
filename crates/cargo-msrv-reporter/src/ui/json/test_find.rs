@@ -15,7 +15,8 @@ fn compatible_handler() {
         Version::new_base_version(1, 0),
         Version::new_base_version(1, 10),
         SearchMethod::Linear,
-    );
+    )
+    .with_declared_msrv(Some(MSRV::new(Version::new_full_version(1, 4, 0))));
 
     let writer = Vec::new();
     let handler = JsonHandler::new(writer);
